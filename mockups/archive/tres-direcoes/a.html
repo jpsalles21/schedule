@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#000000" />
+    <title>A · Faixas</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <script src="/mock.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <style>
+      :root {
+        --ink: #0c0c0a;
+        --panel: #151513;
+        --raise: #1f1f1c;
+        --paper: #f6f5ef;
+        --dim: #93928a;
+        --line: #2c2c28;
+        --free: #c8f36a;
+        --free-past: #343b24;
+        --panel-past: #10100e;
+      }
+      html, body { height: 100%; }
+      body {
+        background: var(--ink);
+        color: var(--paper);
+        font-family: Geist, -apple-system, BlinkMacSystemFont, sans-serif;
+        font-feature-settings: "tnum";
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+      }
+      button { cursor: pointer; }
+      .app {
+        height: calc(100dvh - 28px);
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-areas: "side" "day" "strip";
+      }
+
+      /* Cabeçalho: qual dia é este */
+      .side { grid-area: side; padding: 14px 16px 16px; display: flex; flex-direction: column; min-height: 0; }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .kicker { font-size: 13px; color: var(--dim); }
+      .kicker b { color: var(--paper); font-weight: 600; }
+      .arrows { display: flex; gap: 2px; margin-right: -8px; }
+      .arrows button { height: 36px; min-width: 36px; padding: 0 8px; border-radius: 8px; font-size: 13px; color: var(--dim); }
+      .arrows button:hover { background: var(--raise); color: var(--paper); }
+      .arrows button:disabled { opacity: .3; cursor: default; }
+      .arrows .big { font-size: 20px; line-height: 1; color: var(--paper); }
+      h1 { margin-top: 2px; font-size: clamp(32px, 10.4vw, 44px); line-height: 1.02; font-weight: 600; letter-spacing: -.04em; white-space: nowrap; }
+      h1 .m-long { display: none; }
+      .where { margin-top: 10px; font-size: 15px; color: var(--dim); }
+      .where b { color: var(--paper); font-weight: 500; }
+      h1.is-free { color: var(--free); }
+      .now { margin-top: 2px; font-size: 13px; color: var(--dim); }
+
+      /* O dia: cada trecho com a altura da sua duração */
+      .day { grid-area: day; position: relative; display: flex; flex-direction: column; gap: 2px; min-height: 0; background: var(--ink); }
+      .block { min-height: 24px; min-width: 0; flex-basis: 0; container-type: size; }
+      .block .inner { height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 0 16px; }
+      .block .label { font-size: 13px; font-weight: 500; line-height: 1.1; }
+      .block .time { font-size: clamp(14px, min(58cqh, 10.5cqw), 104px); font-weight: 600; letter-spacing: -.04em; line-height: 1; white-space: nowrap; }
+      .block .you { flex: none; text-align: right; font-size: 12px; line-height: 1.25; font-weight: 500; }
+      .block .you span { display: block; font-size: 11px; font-weight: 400; opacity: .7; }
+      .block { position: relative; }
+      .block.free { background: var(--free); color: var(--ink); }
+      .block.busy { background: var(--panel); color: var(--dim); }
+      /* O que já passou hoje fica apagado; no bloco atual, a barra lateral marca o agora. */
+      .block.past.free { background: var(--free-past); color: #b9c699; }
+      .block.past.busy { background: var(--panel-past); color: #5f5e58; }
+      .block.current::before { content: ""; position: absolute; top: 0; left: 0; width: 6px; height: var(--past); background: var(--ink); }
+      .block.busy.current::before { background: var(--paper); }
+      .block.busy .time { font-weight: 500; font-size: clamp(13px, min(46cqh, 6.6cqw), 44px); letter-spacing: -.02em; }
+      .block.none { background: var(--panel); color: var(--dim); }
+      @container (max-height: 62px) { .block .label { display: none; } }
+      @container (max-height: 38px) { .block .you span { display: none; } }
+
+      /* A semana: a forma de cada dia, para navegar */
+      .strip { grid-area: strip; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding-bottom: env(safe-area-inset-bottom); }
+      .strip button { display: grid; gap: 5px; justify-items: center; padding: 9px 3px 10px; color: var(--dim); font-size: 12px; }
+      .strip button b { font-size: 17px; font-weight: 500; line-height: 1; color: var(--paper); }
+      .strip button[aria-current] { background: var(--paper); color: #55544d; }
+      .strip button[aria-current] b { color: var(--ink); font-weight: 600; }
+      .glyph { position: relative; display: block; width: 100%; height: 5px; overflow: hidden; background: var(--raise); }
+      .glyph i { position: absolute; top: 0; bottom: 0; left: var(--from); width: var(--size); }
+      .g-free { background: var(--free); }
+      .g-busy { background: #3b3b35; }
+      .strip button[aria-current] .glyph { background: #d9d8d0; }
+      .strip button[aria-current] .g-free { background: #6d9a12; }
+      .strip button[aria-current] .g-busy { background: #a9a8a0; }
+
+      /* Mês e roteiro */
+      .extra { display: none; }
+      .month-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 15px; font-weight: 600; }
+      .month-head div { display: flex; }
+      .month-head button { width: 32px; height: 32px; border-radius: 8px; color: var(--dim); font-size: 18px; line-height: 1; }
+      .month-head button:hover { background: var(--raise); color: var(--paper); }
+      .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+      .month > span { padding-bottom: 4px; text-align: center; font-size: 11px; color: var(--dim); }
+      .month button { display: grid; gap: 4px; padding: 6px 3px 5px; border-radius: 5px; justify-items: center; font-size: 13px; color: var(--paper); }
+      .month button:hover { background: var(--raise); }
+      .month button[aria-current] { background: var(--paper); color: var(--ink); font-weight: 600; }
+      .month button .glyph { height: 3px; }
+      .month button.past { opacity: .45; }
+
+      dialog { width: 100%; max-width: 440px; margin: auto auto 0; padding: 18px 16px 24px; border-radius: 14px 14px 0 0; background: var(--panel); color: var(--paper); }
+      dialog::backdrop { background: #0009; }
+      dialog .close { float: right; font-size: 13px; color: var(--dim); height: 32px; }
+
+      @media (min-width: 1000px) {
+        .app { grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; grid-template-areas: "side day" "side strip"; }
+        .side { padding: 22px 28px 20px; border-right: 1px solid var(--line); overflow-y: auto; }
+        h1 { margin-top: 14px; font-size: 46px; white-space: normal; }
+        h1 .m-long { display: inline; }
+        h1 .m-short { display: none; }
+        .where { margin-top: 16px; }
+        .extra { display: block; margin-top: 26px; }
+        #open-month { display: none; }
+        .block .inner { padding: 0 36px; }
+        .block .you { font-size: 15px; }
+        .block .you span { font-size: 13px; }
+        .block .label { font-size: 16px; }
+        .strip button { padding: 12px 8px 13px; }
+        .strip button b { font-size: 20px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="side">
+        <div class="row">
+          <p class="kicker" id="kicker"></p>
+          <div class="arrows">
+            <button id="today" type="button">Hoje</button>
+            <button id="open-month" type="button">Mês</button>
+            <button id="prev" type="button" class="big" aria-label="Dia anterior">‹</button>
+            <button id="next" type="button" class="big" aria-label="Próximo dia">›</button>
+          </div>
+        </div>
+        <h1 id="date"></h1>
+        <p class="where" id="where"></p>
+        <p class="now" id="now"></p>
+        <div class="extra" id="extra"></div>
+      </header>
+      <main class="day" id="day" aria-live="polite"></main>
+      <nav class="strip" id="strip" aria-label="Semana"></nav>
+    </div>
+    <dialog id="month-sheet">
+      <form method="dialog"><button class="close">Fechar</button></form>
+      <div id="sheet-body"></div>
+    </dialog>
+
+    <script>
+      mockBar("a");
+      const state = loadState();
+      const el = (id) => document.getElementById(id);
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let month = TODAY.slice(0, 7);
+      const nav = createDayNav(state, (day, direction) => {
+        month = day.slice(0, 7);
+        render();
+        if (!reduced)
+          el("day").animate(
+            [{ transform: `translateX(${direction * 28}px)`, opacity: 0.3 }, { transform: "none", opacity: 1 }],
+            { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" },
+          );
+      });
+
+      function block(segment, info) {
+        const size = segment.to - segment.from;
+        const shift = viewerShift(info.tz, info.iso);
+        const you = shift
+          ? `<p class="you">${viewerRange(segment, info.tz, info.iso)}<span>para você</span></p>`
+          : "";
+        const minute = info.now?.minute;
+        const elapsed = minute === undefined ? 0 : Math.min(1, Math.max(0, (minute - segment.from) / size));
+        const current = elapsed > 0 && elapsed < 1;
+        const past = elapsed === 1;
+        const label = `${segment.state === "free" ? "Livre" : "Ocupado"}${current ? " agora" : ""}`;
+        return `<section class="block ${segment.state} ${current ? "current" : ""} ${past ? "past" : ""}" style="flex-grow:${size};--past:${elapsed * 100}%" aria-label="${label}, ${rangeText(segment)}">
+          <div class="inner"><div><p class="label">${label}</p><p class="time">${rangeText(segment)}</p></div>${you}</div>
+        </section>`;
+      }
+
+      function renderDay(info) {
+        const blocks = info.segments.map((segment) => block(segment, info)).join("");
+        const empty = '<section class="block none" style="flex-grow:1"><div class="inner"><p class="time">Ainda sem planos</p></div></section>';
+        el("day").innerHTML = blocks || empty;
+      }
+
+      function renderStrip(info) {
+        el("strip").innerHTML = weekDays(info.iso)
+          .map((day, index) => {
+            const off = !isPlanned(state, day);
+            return `<button type="button" data-day="${day}" ${day === info.iso ? 'aria-current="date"' : ""} ${off ? "disabled" : ""} aria-label="${escapeHtml(describeDay(state, day))}">
+              <span>${WEEK_LETTERS[index]}</span><b>${dayNumber(day)}</b>${glyph(state, day)}
+            </button>`;
+          })
+          .join("");
+      }
+
+      function monthHtml() {
+        const cells = monthDays(month)
+          .map((day) =>
+            day
+              ? `<button type="button" data-day="${day}" class="${day < TODAY ? "past" : ""}" ${day === nav.day ? 'aria-current="date"' : ""} aria-label="${escapeHtml(describeDay(state, day))}">${dayNumber(day)}${glyph(state, day)}</button>`
+              : "<div></div>",
+          )
+          .join("");
+        return `
+          <div class="month-head"><p>${monthTitle(month)}</p><div>
+            <button type="button" data-month="-1" aria-label="Mês anterior">‹</button>
+            <button type="button" data-month="1" aria-label="Próximo mês">›</button>
+          </div></div>
+          <div class="month">${WEEK_LETTERS.map((letter) => `<span>${letter}</span>`).join("")}${cells}</div>`;
+      }
+
+      function render() {
+        const info = dayInfo(state, nav.day);
+        const date = `${capitalize(weekdayName(info.iso))}, ${dayNumber(info.iso)} <span class="m-long">de ${monthLong(info.iso)}</span><span class="m-short">${monthShort(info.iso)}</span>`;
+        const headline = el("date");
+        if (info.now) {
+          el("kicker").innerHTML = `<b>Hoje</b> · ${date}`;
+          headline.textContent = info.now.text;
+          headline.className = info.now.state === "free" ? "is-free" : "";
+        } else {
+          el("kicker").innerHTML = info.relative ? `<b>${info.relative}</b>` : capitalize(monthLong(info.iso));
+          headline.innerHTML = date;
+          headline.className = "";
+        }
+        const shift = viewerShift(info.tz, info.iso);
+        const clock = info.now ? ` · ${NOW}${shift ? ` · ${viewerClock(info.now.minute, info.tz, info.iso)} para você` : ""}` : shift ? ` · ${zoneDifference(info.tz, info.iso)}` : "";
+        el("where").innerHTML = `<b>${escapeHtml(info.place ?? "")}</b>${clock}`;
+        el("now").textContent = info.now ? `Atualizado às ${state.updatedAt}` : info.title;
+        el("prev").disabled = !nav.canStep(-1);
+        el("next").disabled = !nav.canStep(1);
+        el("today").style.visibility = info.iso === TODAY ? "hidden" : "visible";
+        renderDay(info);
+        renderStrip(info);
+        const html = monthHtml();
+        el("extra").innerHTML = html;
+        el("sheet-body").innerHTML = html;
+      }
+
+      el("prev").addEventListener("click", () => nav.step(-1));
+      el("next").addEventListener("click", () => nav.step(1));
+      el("today").addEventListener("click", () => nav.today());
+      el("open-month").addEventListener("click", () => el("month-sheet").showModal());
+      document.addEventListener("click", (event) => {
+        const target = event.target.closest("[data-day], [data-month]");
+        if (!target) return;
+        if (target.dataset.month) {
+          month = shiftMonth(month, Number(target.dataset.month));
+          render();
+          return;
+        }
+        el("month-sheet").close();
+        nav.go(target.dataset.day);
+      });
+      followChanges(state, render);
+      render();
+    </script>
+  </body>
+</html>

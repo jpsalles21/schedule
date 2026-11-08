@@ -1,0 +1,96 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #0f0f0f);
+  --ink: light-dark(#111111, #f1f1ef);
+  --ink-2: light-dark(#6b6b68, #9c9c98);
+  --ink-3: light-dark(#a3a3a0, #62625f);
+  --line: light-dark(#ececea, #232322);
+  --free: #16a34a;
+  --busy: #dc2626;
+}
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-feature-settings: "tnum";
+  -webkit-font-smoothing: antialiased;
+}
+button { cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+.page { width: min(100% - 48px, 440px); margin: 0 auto; padding: clamp(28px, 9dvh, 88px) 0 56px; }
+
+.mock { display: flex; justify-content: space-between; margin-bottom: clamp(36px, 7dvh, 64px); font-size: 12px; color: var(--ink-3); }
+.mock nav { display: flex; gap: 14px; }
+.mock a:hover, .mock a[aria-current] { color: var(--ink); }
+
+/* O dia */
+.dayline { display: flex; align-items: center; gap: 2px; margin-left: -8px; font-size: 15px; color: var(--ink-2); }
+.dayline #date { height: 36px; padding: 0 8px; border-radius: 6px; text-align: left; }
+.dayline #date:hover { color: var(--ink); }
+.dayline .arrows { display: flex; margin-left: auto; margin-right: -8px; }
+.dayline .arrows button { width: 36px; height: 36px; border-radius: 6px; font-size: 18px; line-height: 1; }
+.dayline .arrows button:hover { color: var(--ink); }
+.dayline .arrows button:disabled { opacity: .3; cursor: default; }
+
+.status { margin-top: 10px; font-size: clamp(29px, 8.9vw, 42px); line-height: 1.08; font-weight: 500; letter-spacing: -.035em; }
+.status i { display: inline-block; width: .3em; height: .3em; margin-right: .3em; border-radius: 50%; vertical-align: .17em; background: var(--busy); }
+.status.free i { background: var(--free); }
+.status.plain i { display: none; }
+.sub { min-height: 22px; margin-top: 8px; font-size: 15px; color: var(--ink-2); }
+
+/* Horários */
+.rows { margin-top: 28px; }
+.row { display: flex; justify-content: space-between; width: 100%; padding: 11px 0; border-top: 1px solid var(--line); font-size: 16px; text-align: left; }
+.rows li:last-child .row, .rows > li.row:last-child { border-bottom: 1px solid var(--line); }
+.row.busy { color: var(--ink-2); }
+.row.free { color: var(--ink); font-weight: 500; }
+.row.past { color: var(--ink-3); opacity: .75; font-weight: 400; }
+button.row:hover { background: linear-gradient(to right, transparent, var(--line) 12%, var(--line) 88%, transparent); }
+.foot { margin-top: 18px; font-size: 13px; color: var(--ink-2); }
+.foot button { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.foot button:hover { color: var(--ink); }
+
+/* Calendário, escondido até tocar na data */
+.calendar { margin-top: 14px; }
+.calendar[hidden] { display: none; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 500; }
+.cal-head button { width: 32px; height: 32px; font-size: 17px; color: var(--ink-2); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 4px; }
+.cal-grid i { padding: 4px 0; text-align: center; font-size: 11px; font-style: normal; color: var(--ink-3); }
+.cal-grid button { position: relative; height: 38px; border-radius: 6px; font-size: 14px; }
+.cal-grid button:disabled { color: var(--ink-3); cursor: default; }
+.cal-grid button.today { font-weight: 700; }
+.cal-grid button.has-busy::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: var(--ink-3); }
+.cal-grid button[aria-current] { background: var(--ink); color: var(--bg); }
+
+/* Admin: as correções de um toque */
+.fix { margin-top: 18px; }
+.fix[hidden] { display: none; }
+.fix .label { margin-bottom: 7px; font-size: 13px; color: var(--ink-2); }
+.fix .label + .chips + .label { margin-top: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { height: 42px; min-width: 60px; padding: 0 13px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); font-size: 15px; font-weight: 500; }
+.chip:hover { box-shadow: inset 0 0 0 1px var(--ink-3); }
+.chip.main, .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); box-shadow: none; }
+
+.toast { position: fixed; z-index: 40; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 14px; padding: 11px 15px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.toast[hidden] { display: none; }
+.toast button { text-decoration: underline; text-underline-offset: 3px; }
+
+dialog { width: min(100% - 32px, 360px); margin: auto; padding: 20px; border-radius: 12px; background: var(--bg); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 16px 48px #0003; }
+dialog::backdrop { background: #0005; }
+dialog h2 { font-size: 18px; font-weight: 500; letter-spacing: -.02em; }
+.times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); min-width: 0; }
+input { height: 42px; width: 100%; min-width: 0; padding: 0 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); background: var(--bg); color: var(--ink); font-size: 16px; }
+input:focus { outline: 2px solid var(--ink); outline-offset: -2px; }
+dialog .group { margin-top: 14px; font-size: 13px; color: var(--ink-2); }
+dialog .chips { margin-top: 6px; }
+dialog .chip { height: 36px; min-width: 0; padding: 0 11px; font-size: 14px; }
+.actions { display: flex; align-items: center; gap: 6px; margin-top: 18px; }
+.actions .save { flex: 1; height: 42px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 500; }
+.actions .quiet { height: 42px; padding: 0 10px; font-size: 14px; color: var(--ink-2); }
+.actions .quiet:hover { color: var(--ink); }
+.error { margin-top: 8px; font-size: 13px; color: var(--busy); }
+.error:empty { display: none; }

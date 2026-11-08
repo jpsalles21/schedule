@@ -1,0 +1,9 @@
+# Only the mockup goes to Vercel: no .vercel, README, archive or other local files.
+*
+!index.html
+!admin.html
+!mock.js
+!style.css
+!admin.css
+!wallpaper.webp
+!vercel.json

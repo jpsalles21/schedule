@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Admin · Mockup</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <script src="/mock.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <link rel="stylesheet" href="/app.css" />
+    <style>
+      .shell { height: calc(100dvh - 28px); display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+      .rail { display: none; }
+      .view { min-height: 0; overflow-y: auto; padding: 12px 16px; }
+      .view[hidden] { display: none; }
+      #view-day { display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); gap: 10px; overflow: hidden; --axes: 52px; }
+      .title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .title h1 { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+      .title h1 small { font: inherit; font-weight: 400; color: var(--ink-3); }
+      h1 .m-long { display: none; }
+      .controls { display: flex; flex: none; gap: 6px; }
+
+      /* O status de agora e as correções de um toque */
+      .status { padding: 14px; border-radius: 14px; background: var(--busy); }
+      .status.free { background: var(--free); }
+      .status[hidden] { display: none; }
+      .status .eyebrow { font-size: 13px; color: var(--ink-2); }
+      .status .headline { margin-top: 1px; font-size: 28px; line-height: 1.1; font-weight: 600; letter-spacing: -.03em; }
+      .status.free .headline { color: var(--free-ink); }
+      .status .ask { margin-top: 12px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+      .chip { height: 42px; min-width: 62px; padding: 0 12px; border-radius: 10px; background: var(--bg); font-size: 15px; font-weight: 600; }
+      .chip:hover { opacity: .85; }
+      .chip.main { background: var(--ink); color: var(--bg); }
+      .chip.soft { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); font-weight: 500; }
+      .later { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+      .later button { height: 28px; font-weight: 500; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+
+      .lane.editable { cursor: copy; }
+      .seg.block { background: var(--ink); color: var(--bg); cursor: pointer; z-index: 1; }
+      .seg.block b { font-size: 14px; font-weight: 600; }
+      .seg.block:hover { opacity: .9; }
+      .seg.block.past { opacity: .45; }
+
+      .tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); background: var(--bg); }
+      .tabs button { height: 50px; font-size: 13px; font-weight: 500; color: var(--ink-3); }
+      .tabs button[aria-current] { color: var(--ink); font-weight: 600; }
+
+      .toast { position: fixed; z-index: 40; left: 50%; bottom: calc(62px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px); padding: 10px 14px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 500; white-space: nowrap; box-shadow: 0 8px 28px #0004; }
+      .toast[hidden] { display: none; }
+      .toast button { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+      h2 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+      .lede { margin-top: 4px; font-size: 14px; color: var(--ink-2); }
+      .big-month { max-width: 460px; margin-top: 12px; }
+      .big-month .month button { font-size: 15px; padding-block: 9px 7px; }
+      .stop-list { margin-top: 12px; border-top: 1px solid var(--line); }
+      .stop-list li { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+      .stop-list .city { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .stop-list .dates { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+      .stop-list button { font-size: 13px; color: var(--ink-3); }
+      .stop-list button:hover { color: var(--ink); }
+      form.card { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+      form.card p.head { grid-column: 1 / -1; font-weight: 600; }
+      label.f { display: grid; gap: 4px; font-size: 13px; font-weight: 500; color: var(--ink-2); min-width: 0; }
+      input, select { height: 42px; width: 100%; min-width: 0; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--bg); color: var(--ink); font-size: 16px; }
+      input:focus, select:focus { outline: 2px solid var(--ink); outline-offset: -1px; }
+      .actions { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+      .error { grid-column: 1 / -1; font-size: 13px; color: var(--now); }
+      .error:empty { display: none; }
+      .reset { margin-top: 18px; font-size: 12px; color: var(--ink-3); }
+      .reset button { text-decoration: underline; text-underline-offset: 3px; }
+      .sheet h3 { font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+      .sheet .ask { margin-top: 14px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+      .sheet .chip { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+      .sheet .actions { margin-top: 14px; }
+      .sheet .ghost { height: 42px; padding: 0 12px; font-weight: 500; color: var(--now); }
+      .sheet .close { height: 42px; padding: 0 12px; font-weight: 500; color: var(--ink-2); }
+
+      @media (min-width: 1000px) {
+        .shell { grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+        .tabs { grid-column: 1 / -1; grid-row: 1; display: flex; gap: 20px; padding: 0 20px; border-top: 0; border-bottom: 1px solid var(--line); }
+        .tabs button { height: 44px; }
+        .tabs [data-tab="month"] { display: none; }
+        .rail { display: block; padding: 22px 20px; border-right: 1px solid var(--line); background: var(--surface); overflow-y: auto; }
+        .view { padding: 18px 32px; }
+        #view-day { --axes: 56px; }
+        .title h1 { font-size: 24px; }
+        h1 .m-long { display: inline; }
+        h1 .m-short { display: none; }
+        #view-month { display: none !important; }
+        form.card, .stop-list { max-width: 620px; }
+        .toast { bottom: 24px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="rail" id="rail"></aside>
+      <section class="view" id="view-day" aria-label="Dia">
+        <header class="title">
+          <h1 id="date"></h1>
+          <div class="controls">
+            <button id="today" type="button" class="btn">Hoje</button>
+            <button id="prev" type="button" class="btn icon" aria-label="Dia anterior">‹</button>
+            <button id="next" type="button" class="btn icon" aria-label="Próximo dia">›</button>
+          </div>
+        </header>
+        <div class="status" id="status" aria-live="polite"></div>
+        <nav class="week" id="week" aria-label="Semana"></nav>
+        <div class="timeline" id="timeline"></div>
+      </section>
+      <section class="view" id="view-month" hidden aria-label="Mês">
+        <h2>Mês</h2>
+        <div class="big-month" id="big-month"></div>
+      </section>
+      <section class="view" id="view-trip" hidden aria-label="Viagem">
+        <h2>Viagem</h2>
+        <p class="lede">Só serve para o site saber a cidade e o fuso de cada dia.</p>
+        <ol class="stop-list" id="stops"></ol>
+        <form class="card" id="stop-form">
+          <p class="head" id="stop-title">Nova cidade</p>
+          <label class="f">Cidade<input name="city" required /></label>
+          <label class="f">Fuso
+            <select name="tz">
+              <option value="America/Sao_Paulo">Brasília</option>
+              <option value="Europe/Lisbon">Lisboa</option>
+              <option value="Europe/Madrid">Madrid, Barcelona</option>
+              <option value="Europe/Rome">Roma</option>
+              <option value="Europe/London">Londres</option>
+              <option value="America/New_York">Nova York</option>
+              <option value="Asia/Tokyo">Tóquio</option>
+            </select>
+          </label>
+          <label class="f">De<input name="from" type="date" required /></label>
+          <label class="f">Até<input name="to" type="date" required /></label>
+          <p class="error" id="stop-error"></p>
+          <div class="actions">
+            <button type="submit" class="btn primary" style="width: auto; padding: 0 16px">Salvar</button>
+            <button id="stop-cancel" type="button" class="btn" hidden>Cancelar</button>
+          </div>
+        </form>
+        <form class="card" id="window-form">
+          <p class="head">Horário disponível</p>
+          <label class="f">Das<input name="from" type="time" step="1800" required /></label>
+          <label class="f">Até<input name="to" type="time" step="1800" required /></label>
+          <div class="actions"><button type="submit" class="btn">Salvar horário</button></div>
+        </form>
+        <p class="reset">As alterações ficam só neste navegador. <button id="reset" type="button">Restaurar exemplo</button></p>
+      </section>
+      <nav class="tabs" id="tabs" aria-label="Seções">
+        <button type="button" data-tab="day" aria-current="page">Agora</button>
+        <button type="button" data-tab="month">Mês</button>
+        <button type="button" data-tab="trip">Viagem</button>
+      </nav>
+    </div>
+
+    <div class="toast" id="toast" role="status" hidden>
+      <span id="toast-text"></span>
+      <button id="undo" type="button">Desfazer</button>
+    </div>
+
+    <dialog class="sheet" id="block-sheet">
+      <h3 id="block-title"></h3>
+      <p class="ask">Termina às</p>
+      <div class="chips" id="block-chips"></div>
+      <form id="block-form">
+        <div class="two">
+          <label class="f">Início<input name="from" type="time" step="300" required /></label>
+          <label class="f">Fim<input name="to" type="time" step="300" required /></label>
+        </div>
+        <p class="error" id="block-error" style="margin-top: 8px"></p>
+        <div class="actions">
+          <button type="submit" class="btn primary" style="flex: 1">Salvar</button>
+          <button id="block-free" type="button" class="ghost">Liberar tudo</button>
+        </div>
+      </form>
+      <button type="button" class="close" id="block-close">Fechar</button>
+    </dialog>
+
+    <dialog class="sheet" id="time-sheet">
+      <form id="time-form">
+        <h3 id="time-title"></h3>
+        <div style="margin-top: 14px"><input name="time" type="time" step="300" required aria-label="Horário" /></div>
+        <p class="error" id="time-error" style="margin-top: 8px"></p>
+        <div class="actions">
+          <button type="submit" class="btn primary" style="flex: 1">Confirmar</button>
+          <button type="button" class="close" id="time-close">Cancelar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script>
+      mockBar("admin");
+      const state = loadState();
+      const el = (id) => document.getElementById(id);
+      let month = TODAY.slice(0, 7);
+      let editing = null;
+      let editingStop = null;
+      let timeAction = null;
+      let undoState = null;
+      let toastTimer = 0;
+      const nav = createDayNav(state, () => {
+        month = nav.day.slice(0, 7);
+        render();
+      });
+
+      const blocksOf = (iso) => state.days[iso]?.busy ?? [];
+      const nowMinute = toMinutes(NOW);
+
+      /* Toda correção passa por aqui: salva, redesenha e oferece desfazer. */
+      function apply(iso, message, change) {
+        const before = { day: JSON.stringify(state.days[iso] ?? null) };
+        change();
+        saveState(state);
+        undoState = { iso, ...before };
+        el("toast-text").textContent = message;
+        el("toast").hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => (el("toast").hidden = true), 6000);
+        render();
+      }
+
+      /** Próximos horários cheios ou de meia hora dentro do trecho. */
+      function halfHours(after, before, limit = 3) {
+        const times = [];
+        for (let minute = (Math.floor(after / 30) + 1) * 30; minute < before && times.length < limit; minute += 30)
+          times.push(minute);
+        return times;
+      }
+
+      function statusHtml(info) {
+        const stateNow = info.now?.state;
+        const current = info.now?.segment;
+        if (stateNow === "busy") {
+          const chips = halfHours(nowMinute, current.to)
+            .map((minute) => `<button type="button" class="chip" data-free="${minute}">${toClock(minute)}</button>`)
+            .join("");
+          return `
+            <p class="eyebrow">Agora · ${NOW} em ${escapeHtml(info.place ?? "")}</p>
+            <p class="headline">${info.now.text}</p>
+            <p class="ask">Livre a partir de</p>
+            <div class="chips">
+              <button type="button" class="chip main" data-free="${nowMinute}">Agora</button>
+              ${chips}
+              <button type="button" class="chip soft" data-time="free">Outro</button>
+            </div>
+            <div class="later"><span>Vai atrasar:</span>
+              <button type="button" data-extend="15">+15 min</button>
+              <button type="button" data-extend="30">+30 min</button>
+              <button type="button" data-extend="60">+1 h</button>
+            </div>`;
+        }
+        if (stateNow === "free")
+          return `
+            <p class="eyebrow">Agora · ${NOW} em ${escapeHtml(info.place ?? "")}</p>
+            <p class="headline">${info.now.text}</p>
+            <p class="ask">Fiquei ocupado por</p>
+            <div class="chips">
+              <button type="button" class="chip main" data-busy="30">30 min</button>
+              <button type="button" class="chip" data-busy="60">1 h</button>
+              <button type="button" class="chip" data-busy="120">2 h</button>
+              <button type="button" class="chip soft" data-time="busy">Até…</button>
+            </div>`;
+        return "";
+      }
+
+      function timelineHtml(info) {
+        const { from, to } = windowOf(state);
+        const span = to - from;
+        const percent = (minute) => `${((minute - from) / span) * 100}%`;
+        const hours = [];
+        for (let minute = from; minute <= to; minute += 60) hours.push(minute);
+        const ticks = hours.map((minute) => `<span style="--at:${percent(minute)}">${toClock(minute)}</span>`).join("");
+        const rules = hours.map((minute) => `<div class="rule" style="--at:${percent(minute)}"></div>`).join("");
+        const blocks = blocksOf(info.iso)
+          .map((block, index) => {
+            const start = Math.max(toMinutes(block.from), from);
+            const end = Math.min(toMinutes(block.to), to);
+            const past = info.now && end <= info.now.minute;
+            const style = `--top:${percent(start)};--height:${((end - start) / span) * 100}%`;
+            return `<div class="seg block ${end - start < 60 ? "short" : ""} ${past ? "past" : ""}" role="button" tabindex="0" data-block="${index}" style="${style}"><b>${block.from} – ${block.to}</b></div>`;
+          })
+          .join("");
+        const line = info.now ? `<div class="nowline" style="--at:${percent(info.now.minute)}"></div>` : "";
+        return `
+          <div class="scroll">
+            <div class="hours" style="--count:${hours.length - 1}">
+              <div class="tick">${ticks}</div>
+              <div class="lane editable" id="lane">${rules}${blocks}${line}</div>
+            </div>
+          </div>`;
+      }
+
+      function monthHtml() {
+        const cells = monthDays(month)
+          .map((day) =>
+            day
+              ? `<button type="button" data-day="${day}" class="${day < TODAY ? "past" : ""} ${day === TODAY ? "today" : ""}" ${day === nav.day ? 'aria-current="date"' : ""} aria-label="${escapeHtml(describeDay(state, day))}">${dayNumber(day)}${glyph(state, day)}</button>`
+              : "<div></div>",
+          )
+          .join("");
+        return `
+          <div class="month-head"><p>${monthTitle(month)}</p><div>
+            <button type="button" data-month="-1" aria-label="Mês anterior">‹</button>
+            <button type="button" data-month="1" aria-label="Próximo mês">›</button>
+          </div></div>
+          <div class="month">${WEEK_LETTERS.map((letter) => `<span>${letter}</span>`).join("")}${cells}</div>`;
+      }
+
+      function render() {
+        const info = dayInfo(state, nav.day);
+        const label = info.relative ? `${info.relative}, ` : "";
+        el("date").innerHTML = `${label}<small>${weekdayName(info.iso)}, ${dayNumber(info.iso)} <span class="m-long">de ${monthLong(info.iso)}</span><span class="m-short">${monthShort(info.iso)}</span></small>`;
+        el("prev").disabled = !nav.canStep(-1);
+        el("next").disabled = !nav.canStep(1);
+        el("today").style.display = info.iso === TODAY ? "none" : "";
+        const status = el("status");
+        const html = statusHtml(info);
+        status.hidden = !html;
+        status.className = `status ${info.now?.state === "free" ? "free" : ""}`;
+        status.innerHTML = html;
+        el("week").innerHTML = weekDays(info.iso)
+          .map((day, index) => {
+            const off = !isPlanned(state, day);
+            return `<button type="button" data-day="${day}" ${day === info.iso ? 'aria-current="date"' : ""} ${off ? "disabled" : ""} aria-label="${escapeHtml(describeDay(state, day))}"><span>${WEEK_LETTERS[index]}</span><b>${dayNumber(day)}</b>${glyph(state, day)}</button>`;
+          })
+          .join("");
+        el("timeline").innerHTML = timelineHtml(info);
+        el("stops").innerHTML = state.stops
+          .map(
+            (stop) => `<li><span class="city">${escapeHtml(stop.city)}</span><span class="dates">${shortRange(stop.from, stop.to)}</span><button type="button" data-edit="${stop.id}">Editar</button><button type="button" data-remove="${stop.id}">Remover</button></li>`,
+          )
+          .join("");
+        el("window-form").elements.from.value = state.window.from;
+        el("window-form").elements.to.value = state.window.to;
+        const calendar = monthHtml();
+        el("rail").innerHTML = calendar;
+        el("big-month").innerHTML = calendar;
+      }
+
+      function showTab(next) {
+        for (const name of ["day", "month", "trip"]) el(`view-${name}`).hidden = name !== next;
+        for (const button of el("tabs").children) {
+          if (button.dataset.tab === next) button.setAttribute("aria-current", "page");
+          else button.removeAttribute("aria-current");
+        }
+      }
+
+      function currentBlock() {
+        const segment = dayInfo(state, TODAY).now?.segment;
+        return segment?.state === "busy" ? segment : null;
+      }
+
+      function setFreeFrom(minute) {
+        apply(TODAY, `Livre a partir de ${toClock(minute)}`, () => freeFrom(state, TODAY, minute));
+      }
+
+      function openBlock(index) {
+        editing = index;
+        const block = blocksOf(nav.day)[index];
+        const form = el("block-form");
+        form.elements.from.value = block.from;
+        form.elements.to.value = block.to;
+        el("block-error").textContent = "";
+        el("block-title").textContent = `Ocupado, ${block.from} – ${block.to}`;
+        const times = halfHours(toMinutes(block.from), toMinutes(block.to), 4);
+        el("block-chips").innerHTML = times.length
+          ? times.map((minute) => `<button type="button" class="chip" data-end="${minute}">${toClock(minute)}</button>`).join("")
+          : "";
+        el("block-sheet").showModal();
+      }
+
+      function openTime(kind) {
+        timeAction = kind;
+        const form = el("time-form");
+        form.reset();
+        el("time-error").textContent = "";
+        el("time-title").textContent = kind === "free" ? "Livre a partir de" : "Ocupado até";
+        el("time-sheet").showModal();
+      }
+
+      document.addEventListener("click", (event) => {
+        const target = event.target.closest(
+          "[data-day], [data-month], [data-tab], [data-block], [data-edit], [data-remove], [data-free], [data-busy], [data-extend], [data-time], [data-end]",
+        );
+        const data = target?.dataset ?? {};
+        if (data.month) {
+          month = shiftMonth(month, Number(data.month));
+          render();
+        } else if (data.day) {
+          nav.go(data.day);
+          showTab("day");
+        } else if (data.tab) {
+          showTab(data.tab);
+        } else if (data.free) {
+          setFreeFrom(Number(data.free));
+        } else if (data.busy) {
+          const end = Math.min(nowMinute + Number(data.busy), windowOf(state).to);
+          apply(TODAY, `Ocupado até ${toClock(end)}`, () => markBusy(state, TODAY, nowMinute, end));
+        } else if (data.extend) {
+          const block = currentBlock();
+          const end = Math.min(block.to + Number(data.extend), windowOf(state).to);
+          apply(TODAY, `Ocupado até ${toClock(end)}`, () => markBusy(state, TODAY, block.from, end));
+        } else if (data.time) {
+          openTime(data.time);
+        } else if (data.block) {
+          openBlock(Number(data.block));
+        } else if (data.end) {
+          const minute = Number(data.end);
+          el("block-sheet").close();
+          apply(nav.day, `Ocupado até ${toClock(minute)}`, () => freeFrom(state, nav.day, minute));
+        } else if (data.remove) {
+          state.stops = state.stops.filter((stop) => stop.id !== data.remove);
+          saveState(state);
+          render();
+        } else if (data.edit) {
+          const stop = state.stops.find((item) => item.id === data.edit);
+          const form = el("stop-form");
+          for (const key of ["city", "from", "to", "tz"]) form.elements[key].value = stop[key];
+          editingStop = stop.id;
+          el("stop-title").textContent = `Editando ${stop.city}`;
+          el("stop-cancel").hidden = false;
+          form.scrollIntoView({ block: "center", behavior: "smooth" });
+        } else {
+          const lane = event.target.closest("#lane");
+          if (!lane) return;
+          const box = lane.getBoundingClientRect();
+          const { from, to } = windowOf(state);
+          const minute = from + ((event.clientY - box.top) / box.height) * (to - from);
+          const start = Math.min(Math.floor(minute / 30) * 30, to - 30);
+          const end = Math.min(start + 60, to);
+          apply(nav.day, `Ocupado, ${toClock(start)} – ${toClock(end)}`, () => markBusy(state, nav.day, start, end));
+        }
+      });
+
+      el("prev").addEventListener("click", () => nav.step(-1));
+      el("next").addEventListener("click", () => nav.step(1));
+      el("today").addEventListener("click", () => nav.today());
+      el("undo").addEventListener("click", () => {
+        if (!undoState) return;
+        const previous = JSON.parse(undoState.day);
+        if (previous) state.days[undoState.iso] = previous;
+        else delete state.days[undoState.iso];
+        saveState(state);
+        undoState = null;
+        el("toast").hidden = true;
+        render();
+      });
+
+      el("block-close").addEventListener("click", () => el("block-sheet").close());
+      el("time-close").addEventListener("click", () => el("time-sheet").close());
+      el("block-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const form = new FormData(event.target);
+        const from = form.get("from");
+        const to = form.get("to");
+        if (to <= from) {
+          el("block-error").textContent = "O fim precisa ser depois do início.";
+          return;
+        }
+        el("block-sheet").close();
+        apply(nav.day, `Ocupado, ${from} – ${to}`, () => {
+          const blocks = blocksOf(nav.day).filter((_, index) => index !== editing);
+          setBlocks(state, nav.day, blocks);
+          markBusy(state, nav.day, toMinutes(from), toMinutes(to));
+        });
+      });
+      el("block-free").addEventListener("click", () => {
+        const block = blocksOf(nav.day)[editing];
+        el("block-sheet").close();
+        apply(nav.day, `Liberado, ${block.from} – ${block.to}`, () =>
+          setBlocks(state, nav.day, blocksOf(nav.day).filter((_, index) => index !== editing)),
+        );
+      });
+      el("time-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const minute = toMinutes(new FormData(event.target).get("time"));
+        const block = currentBlock();
+        if (timeAction === "free") {
+          if (minute <= block.from || minute >= block.to) {
+            el("time-error").textContent = `Escolha um horário entre ${toClock(block.from)} e ${toClock(block.to)}.`;
+            return;
+          }
+          el("time-sheet").close();
+          setFreeFrom(minute);
+        } else {
+          if (minute <= nowMinute) {
+            el("time-error").textContent = `Escolha um horário depois de ${NOW}.`;
+            return;
+          }
+          el("time-sheet").close();
+          apply(TODAY, `Ocupado até ${toClock(minute)}`, () => markBusy(state, TODAY, nowMinute, minute));
+        }
+      });
+
+      function resetStopForm() {
+        el("stop-form").reset();
+        editingStop = null;
+        el("stop-title").textContent = "Nova cidade";
+        el("stop-cancel").hidden = true;
+        el("stop-error").textContent = "";
+      }
+      el("stop-cancel").addEventListener("click", resetStopForm);
+      el("stop-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(event.target));
+        if (values.to < values.from) {
+          el("stop-error").textContent = "A saída precisa ser depois da chegada.";
+          return;
+        }
+        const clash = state.stops.find(
+          (stop) => stop.id !== editingStop && stop.from <= values.to && values.from <= stop.to,
+        );
+        if (clash) {
+          el("stop-error").textContent = `Essas datas batem com ${clash.city} (${shortRange(clash.from, clash.to)}).`;
+          return;
+        }
+        if (editingStop) Object.assign(state.stops.find((stop) => stop.id === editingStop), values);
+        else state.stops.push({ id: crypto.randomUUID(), ...values });
+        state.stops.sort((left, right) => left.from.localeCompare(right.from));
+        saveState(state);
+        resetStopForm();
+        render();
+      });
+      el("window-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(event.target));
+        if (values.to <= values.from) return;
+        state.window = values;
+        saveState(state);
+        render();
+      });
+      el("reset").addEventListener("click", () => {
+        resetState();
+        location.reload();
+      });
+
+      render();
+    </script>
+  </body>
+</html>

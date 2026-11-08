@@ -1,0 +1,20 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // OpenNext build output; `bun run build:cloudflare` creates .open-next first.
+  "name": "schedule-web-local",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-10-30",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "API", "service": "schedule-api-local" }],
+  "env": {
+    "production": {
+      "name": "schedule-web",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "schedule.jpsalles.com", "custom_domain": true }],
+      "services": [{ "binding": "API", "service": "schedule-api" }],
+      "observability": { "enabled": true, "head_sampling_rate": 0.1 },
+    },
+  },
+}

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>B · App</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <script src="/mock.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <link rel="stylesheet" href="/app.css" />
+    <style>
+      .shell { height: calc(100dvh - 28px); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+      .rail, .aside { display: none; }
+      .main { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 12px; min-height: 0; padding: 14px 16px 0; --axes: 96px; }
+      .main.single { --axes: 52px; }
+      .title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+      .title small { display: block; font-size: 13px; font-weight: 500; color: var(--ink-3); min-height: 18px; }
+      .title h1 { font-size: 26px; font-weight: 600; letter-spacing: -.025em; line-height: 1.15; }
+      h1 .m-long { display: none; }
+      .title p { margin-top: 3px; font-size: 14px; color: var(--ink-2); }
+      .controls { display: flex; flex: none; gap: 6px; }
+      .now-label { margin-top: 1px; font-size: 14px; color: var(--free-ink); font-weight: 500; }
+
+      @media (min-width: 1100px) {
+        .shell { grid-template-columns: 280px minmax(0, 1fr) 300px; }
+        .rail { display: block; padding: 22px 20px; border-right: 1px solid var(--line); background: var(--surface); overflow-y: auto; }
+        .rail .month button:hover { background: var(--raise); }
+        .aside { display: flex; flex-direction: column; gap: 14px; padding: 22px 20px; border-left: 1px solid var(--line); overflow-y: auto; }
+        .main { padding: 22px 28px 0; gap: 14px; --axes: 104px; }
+        .main.single { --axes: 56px; }
+        .title h1 { font-size: 30px; }
+        .title p { font-size: 15px; }
+        #open-month, .now-label { display: none; }
+        h1 .m-long { display: inline; }
+        h1 .m-short { display: none; }
+        .aside h2 { font-size: 13px; font-weight: 500; color: var(--ink-3); }
+        .aside .big { margin-top: 2px; font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
+        .list { display: grid; gap: 6px; }
+        .slot { padding: 10px 12px; border-radius: 10px; background: var(--free); color: var(--free-ink); line-height: 1.3; }
+        .slot b { display: flex; justify-content: space-between; font-size: 16px; font-weight: 600; }
+        .slot b em { font-size: 11px; font-style: normal; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; align-self: center; }
+        .slot span { font-size: 13px; opacity: .8; }
+        .slot.past { opacity: .5; }
+        .slot.quiet { background: var(--surface); color: var(--ink-2); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="rail" id="rail"></aside>
+      <main class="main" id="main">
+        <header class="title">
+          <div>
+            <small id="kicker"></small>
+            <h1 id="date"></h1>
+            <p id="where"></p>
+            <p class="now-label" id="now-label"></p>
+          </div>
+          <div class="controls">
+            <button id="today" type="button" class="btn">Hoje</button>
+            <button id="open-month" type="button" class="btn">Mês</button>
+            <button id="prev" type="button" class="btn icon" aria-label="Dia anterior">‹</button>
+            <button id="next" type="button" class="btn icon" aria-label="Próximo dia">›</button>
+          </div>
+        </header>
+        <nav class="week" id="week" aria-label="Semana"></nav>
+        <section class="timeline" id="timeline" aria-label="Horários do dia"></section>
+      </main>
+      <aside class="aside" id="aside"></aside>
+    </div>
+    <dialog class="sheet" id="month-sheet">
+      <div id="sheet-body"></div>
+      <form method="dialog"><button class="btn" style="width: 100%; margin-top: 14px">Fechar</button></form>
+    </dialog>
+
+    <script>
+      mockBar("b");
+      const state = loadState();
+      const el = (id) => document.getElementById(id);
+      let month = TODAY.slice(0, 7);
+      const nav = createDayNav(state, () => {
+        month = nav.day.slice(0, 7);
+        render();
+      });
+
+      function timelineHtml(info) {
+        const { from, to } = windowOf(state);
+        const span = to - from;
+        const shifted = viewerShift(info.tz, info.iso) !== 0;
+        const percent = (minute) => `${((minute - from) / span) * 100}%`;
+        const hours = [];
+        for (let minute = from; minute <= to; minute += 60) hours.push(minute);
+        const ticks = (viewer) =>
+          hours
+            .map((minute) => `<span style="--at:${percent(minute)}">${viewer ? viewerClock(minute, info.tz, info.iso) : toClock(minute)}</span>`)
+            .join("");
+        const rules = hours.map((minute) => `<div class="rule" style="--at:${percent(minute)}"></div>`).join("");
+        const segments = info.segments
+          .map((segment) => {
+            const size = segment.to - segment.from;
+            const past = info.now && segment.to <= info.now.minute;
+            const short = size < 60;
+            const name = segment.state === "free" ? "Livre" : "Ocupado";
+            const range = rangeText(segment);
+            return `<div class="seg ${segment.state} ${past ? "past" : ""} ${short ? "short" : ""}" style="--top:${percent(segment.from)};--height:${(size / span) * 100}%"><b>${range}</b><span>${name}</span></div>`;
+          })
+          .join("");
+        const now =
+          info.now && info.now.minute >= from && info.now.minute < to
+            ? `<div class="nowline" style="--at:${percent(info.now.minute)}"></div>`
+            : "";
+        const place = info.stop?.city ?? "Local";
+        return `
+          <div class="axis-head"><div style="display:grid;grid-template-columns:${shifted ? "1fr 1fr" : "1fr"}"><span>${escapeHtml(place)}</span>${shifted ? "<span>Você</span>" : ""}</div></div>
+          <div class="scroll">
+            <div class="hours" style="--count:${hours.length - 1}">
+              <div style="display:grid;grid-template-columns:${shifted ? "1fr 1fr" : "1fr"}"><div class="tick">${ticks(false)}</div>${shifted ? `<div class="tick you">${ticks(true)}</div>` : ""}</div>
+              <div class="lane">${rules}${segments}${now}</div>
+            </div>
+          </div>`;
+      }
+
+      function weekHtml(info) {
+        return weekDays(info.iso)
+          .map((day, index) => {
+            const off = !isPlanned(state, day);
+            return `<button type="button" data-day="${day}" ${day === info.iso ? 'aria-current="date"' : ""} ${off ? "disabled" : ""} aria-label="${escapeHtml(describeDay(state, day))}"><span>${WEEK_LETTERS[index]}</span><b>${dayNumber(day)}</b>${glyph(state, day)}</button>`;
+          })
+          .join("");
+      }
+
+      function monthHtml() {
+        const cells = monthDays(month)
+          .map((day) =>
+            day
+              ? `<button type="button" data-day="${day}" class="${day < TODAY ? "past" : ""} ${day === TODAY ? "today" : ""}" ${day === nav.day ? 'aria-current="date"' : ""} aria-label="${escapeHtml(describeDay(state, day))}">${dayNumber(day)}${glyph(state, day)}</button>`
+              : "<div></div>",
+          )
+          .join("");
+        return `
+          <div class="month-head"><p>${monthTitle(month)}</p><div>
+            <button type="button" data-month="-1" aria-label="Mês anterior">‹</button>
+            <button type="button" data-month="1" aria-label="Próximo mês">›</button>
+          </div></div>
+          <div class="month">${WEEK_LETTERS.map((letter) => `<span>${letter}</span>`).join("")}${cells}</div>`;
+      }
+
+      function asideHtml(info) {
+        const shifted = viewerShift(info.tz, info.iso) !== 0;
+        const slots = info.free
+          .map((segment) => {
+            const past = info.now && segment.to <= info.now.minute;
+            const current = info.now && segment.from <= info.now.minute && info.now.minute < segment.to;
+            return `<div class="slot ${past ? "past" : ""}"><b>${rangeText(segment)}${current ? "<em>Agora</em>" : ""}</b><span>${shifted ? `${viewerRange(segment, info.tz, info.iso)} para você` : duration(segment.to - segment.from)}</span></div>`;
+          })
+          .join("");
+        const empty = '<div class="slot quiet"><b>Nenhum horário livre</b><span>Tenta outro dia</span></div>';
+        return `
+          <div><h2>${info.now ? `Agora · ${NOW}` : "Neste dia"}</h2><p class="big" style="color:${info.now?.state === "free" ? "var(--free-ink)" : "inherit"}">${info.now ? escapeHtml(info.now.text) : info.title}</p>
+          <p style="color:var(--ink-2);font-size:14px;margin-top:2px">${info.now ? `Atualizado às ${state.updatedAt}` : zoneDifference(info.tz, info.iso)}</p></div>
+          <div><h2 style="margin-bottom:8px">Horários livres</h2><div class="list">${slots || empty}</div></div>
+`;
+      }
+
+      function render() {
+        const info = dayInfo(state, nav.day);
+        el("main").classList.toggle("single", viewerShift(info.tz, info.iso) === 0);
+        el("kicker").textContent = info.relative ?? " ";
+        el("date").innerHTML = `${capitalize(weekdayName(info.iso))}, ${dayNumber(info.iso)} <span class="m-long">de ${monthLong(info.iso)}</span><span class="m-short">${monthShort(info.iso)}</span>`;
+        el("now-label").textContent = info.now ? `${NOW} · ${info.now.text} · atualizado às ${state.updatedAt}` : info.title;
+        el("where").textContent = `${info.place ?? ""} · ${zoneDifference(info.tz, info.iso)}`;
+        el("prev").disabled = !nav.canStep(-1);
+        el("next").disabled = !nav.canStep(1);
+        el("today").style.display = info.iso === TODAY ? "none" : "";
+        el("week").innerHTML = weekHtml(info);
+        el("timeline").innerHTML = timelineHtml(info);
+        el("aside").innerHTML = asideHtml(info);
+        const month = monthHtml();
+        el("rail").innerHTML = month;
+        el("sheet-body").innerHTML = month;
+      }
+
+      el("prev").addEventListener("click", () => nav.step(-1));
+      el("next").addEventListener("click", () => nav.step(1));
+      el("today").addEventListener("click", () => nav.today());
+      el("open-month").addEventListener("click", () => el("month-sheet").showModal());
+      document.addEventListener("click", (event) => {
+        const target = event.target.closest("[data-day], [data-month]");
+        if (!target) return;
+        if (target.dataset.month) {
+          month = shiftMonth(month, Number(target.dataset.month));
+          render();
+          return;
+        }
+        el("month-sheet").close();
+        nav.go(target.dataset.day);
+      });
+      followChanges(state, render);
+      render();
+    </script>
+  </body>
+</html>

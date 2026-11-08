@@ -1,0 +1,93 @@
+/* Linguagem de app, usada pela direção B e pelo admin. Segue o tema do sistema. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #111110);
+  --surface: light-dark(#f7f7f5, #191918);
+  --raise: light-dark(#efefec, #232321);
+  --line: light-dark(#e8e8e4, #2a2a28);
+  --line-strong: light-dark(#d5d5d0, #3b3b38);
+  --ink: light-dark(#171716, #eeeeec);
+  --ink-2: light-dark(#55554f, #b4b4ad);
+  --ink-3: light-dark(#83837c, #7c7c75);
+  --free: light-dark(#def5e5, #12301f);
+  --free-ink: light-dark(#0b6636, #84e6ad);
+  --free-edge: light-dark(#2eaf68, #35a86a);
+  --busy: light-dark(#f0f0ed, #232321);
+  --busy-ink: light-dark(#5e5e58, #a4a49d);
+  --now: light-dark(#e5484d, #ff6369);
+  --radius: 10px;
+}
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum";
+}
+button { cursor: pointer; }
+.btn { height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 8px; font-size: 14px; font-weight: 500; background: var(--bg); }
+.btn:hover { background: var(--surface); }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn.icon { width: 36px; padding: 0; font-size: 18px; line-height: 1; }
+.btn.primary { display: flex; width: 100%; height: 42px; align-items: center; justify-content: center; border: 0; background: var(--ink); color: var(--bg); text-decoration: none; }
+.btn.primary:hover { opacity: .88; background: var(--ink); }
+
+/* Semana */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.week button { display: grid; gap: 3px; justify-items: center; padding: 7px 4px 8px; border-radius: 10px; color: var(--ink-3); font-size: 12px; }
+.week button:hover:not(:disabled) { background: var(--surface); }
+.week button:disabled { opacity: .35; cursor: default; }
+.week button b { color: var(--ink); font-size: 17px; font-weight: 500; line-height: 1.2; }
+.week button[aria-current] { background: var(--ink); color: var(--bg); }
+.week button[aria-current] b { color: var(--bg); font-weight: 600; }
+.week button[aria-current] .glyph { background: color-mix(in srgb, var(--bg) 25%, transparent); }
+.week button .glyph { width: 100%; max-width: 44px; margin-top: 3px; }
+
+/* A forma do dia em miniatura */
+.glyph { position: relative; display: block; width: 100%; height: 4px; overflow: hidden; border-radius: 2px; background: var(--raise); }
+.glyph i { position: absolute; top: 0; bottom: 0; left: var(--from); width: var(--size); }
+.g-free { background: var(--free-edge); }
+.g-busy { background: var(--line-strong); }
+
+/* Mês */
+.month-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-weight: 600; }
+.month-head div { display: flex; }
+.month-head button { width: 30px; height: 30px; border-radius: 6px; color: var(--ink-2); font-size: 17px; line-height: 1; }
+.month-head button:hover { background: var(--raise); }
+.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.month > span { padding-bottom: 3px; text-align: center; font-size: 11px; color: var(--ink-3); }
+.month button { display: grid; gap: 3px; padding: 5px 3px 4px; border-radius: 6px; font-size: 13px; justify-items: center; }
+.month button:hover { background: var(--raise); }
+.month button.past { opacity: .5; }
+.month button.today { font-weight: 700; color: var(--now); }
+.month button[aria-current] { background: var(--ink); color: var(--bg); font-weight: 600; opacity: 1; }
+.month button .glyph { height: 3px; }
+
+/* Grade de horas */
+.timeline { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.axis-head { display: grid; grid-template-columns: var(--axes) minmax(0, 1fr); padding-bottom: 6px; font-size: 11px; color: var(--ink-3); }
+.axis-head span { padding-right: 8px; text-align: right; white-space: nowrap; }
+.scroll { min-height: 0; overflow-y: auto; padding-top: 8px; padding-bottom: 8px; }
+.hours { position: relative; display: grid; grid-template-columns: var(--axes) minmax(0, 1fr); height: 100%; min-height: calc(var(--count) * 36px); }
+.tick { position: relative; }
+.tick span { position: absolute; right: 8px; top: var(--at); transform: translateY(-50%); font-size: 12px; color: var(--ink-3); white-space: nowrap; background: var(--bg); }
+.tick.you span { color: color-mix(in srgb, var(--ink-3) 70%, transparent); }
+.lane { position: relative; }
+.rule { position: absolute; left: 0; right: 0; top: var(--at); border-top: 1px solid var(--line); }
+.seg { position: absolute; left: 0; right: 0; top: calc(var(--top) + 1px); height: calc(var(--height) - 2px); overflow: hidden; display: flex; flex-direction: column; gap: 1px; padding: 7px 12px; border-radius: 8px; font-size: 13px; line-height: 1.25; }
+.seg b { font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.seg.busy b { font-size: 14px; font-weight: 500; }
+.seg.free { background: var(--free); color: var(--free-ink); box-shadow: inset 3px 0 0 var(--free-edge); }
+.seg.busy { background: var(--busy); color: var(--busy-ink); }
+.seg.past { opacity: .5; }
+.seg.short { flex-direction: row; align-items: center; gap: 8px; padding-block: 0; }
+.nowline { position: absolute; left: -6px; right: 0; top: var(--at); height: 2px; background: var(--now); pointer-events: none; }
+.nowline::before { content: ""; position: absolute; left: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--now); }
+
+dialog.sheet { width: 100%; max-width: 460px; margin: auto auto 0; padding: 18px 16px 24px; border-radius: 16px 16px 0 0; background: var(--bg); color: var(--ink); box-shadow: 0 -8px 40px #0003; }
+dialog.sheet::backdrop { background: #0006; }
+@media (min-width: 700px) {
+  dialog.sheet { margin: auto; border-radius: 16px; }
+}

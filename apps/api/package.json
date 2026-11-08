@@ -1,0 +1,36 @@
+{
+  "name": "@schedule/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/root.ts",
+  "exports": {
+    ".": {
+      "types": "./src/root.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "dev": "wrangler dev --config wrangler.jsonc --port 8791",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "deploy": "wrangler deploy --env production",
+    "db:migrate:local": "wrangler d1 migrations apply schedule --local --config wrangler.jsonc",
+    "db:migrate:production": "wrangler d1 migrations apply schedule --remote --env production --config wrangler.jsonc"
+  },
+  "dependencies": {
+    "@schedule/agenda": "workspace:*",
+    "@schedule/db": "workspace:*",
+    "@trpc/server": "^11.19.0",
+    "drizzle-orm": "^0.45.3",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260925.1",
+    "@types/node": "^24.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.2",
+    "wrangler": "^4.140.0"
+  }
+}

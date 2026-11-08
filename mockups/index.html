@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>agenda</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;400&family=Geist+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/mock.js"></script>
+  </head>
+  <body>
+    <div class="clock" id="clock" role="img"></div>
+    <section class="window" aria-label="Agenda">
+      <header class="bar-title">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>salles — agenda ◂ -zsh — <span id="size">80×24</span></span>
+      </header>
+      <main class="screen" id="screen">
+        <div class="view" id="view" aria-live="polite"></div>
+        <div class="out" id="out" aria-live="polite"></div>
+        <form class="cmdline" id="cmdline" autocomplete="off">
+          <span class="prompt">salles@macbook ~ %</span>
+          <label class="cmdbox">
+            <input id="cmd" type="text" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Command" />
+            <span id="cmd-view" aria-hidden="true"></span>
+          </label>
+        </form>
+      </main>
+    </section>
+    <p class="mock">mockup<a href="/" aria-current="page">site</a><a href="/admin">admin</a></p>
+
+    <script>
+      const state = loadState();
+      const el = (id) => document.getElementById(id);
+      const calendar = { open: false, month: TODAY.slice(0, 7) };
+      const nav = createDayNav(render);
+
+      function render() {
+        const day = nav.day;
+        el("view").innerHTML = `
+          <p class="dim">Last update: ${dayTitle(TODAY)} at ${state.updatedAt}</p>
+          ${command("agenda now")}
+          <p>${statusLine(nowStatus(state))}</p>
+          <div class="gap"></div>
+          <div class="dayhead">${command(`agenda ${dayTitle(day)}`)}${dayNav(day, calendar.open)}</div>
+          ${calendar.open ? calHtml(state, calendar.month, day) : ""}
+          ${verticalBoardHtml(state, day)}
+          <div class="dayfoot">
+            <span class="dim">times shown in your time zone</span>
+            <span class="try"><span class="dim">try</span>${["now", "when", "free", "tomorrow", "help"].map((name) => `<button type="button" class="cmdlink" data-run="${name}">${name}</button>`).join("")}</span>
+          </div>`;
+        fitTitle();
+      }
+
+      document.addEventListener("click", (event) => handleDayClick(event, nav, calendar, render));
+      addEventListener("resize", fitTitle);
+      followChanges(state, render);
+      render();
+      createShell({ state, nav, calendar, repaint: render });
+    </script>
+  </body>
+</html>

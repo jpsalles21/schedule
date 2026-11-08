@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1794009791513,
+      "tag": "0000_military_vance_astro",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1794038442992,
+      "tag": "0001_hesitant_living_lightning",
+      "breakpoints": true
+    }
+  ]
+}

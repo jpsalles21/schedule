@@ -1,0 +1,17 @@
+.DS_Store
+node_modules/
+.turbo/
+.next/
+.wrangler/
+.open-next/
+dist/
+out/
+*.tsbuildinfo
+
+# Secrets
+.dev.vars*
+!.dev.vars.example
+.env*.local
+
+# Vercel link of the mockups
+.vercel/

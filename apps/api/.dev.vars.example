@@ -1,0 +1,11 @@
+# Copy to .dev.vars. In production, each one becomes `wrangler secret put <NAME> --env production`.
+
+# The only e-mail that can sign in to the admin.
+ADMIN_EMAIL=admin@schedule.local
+# Setup code: creates the initial account. Delete it in production after use.
+ADMIN_BOOTSTRAP_SECRET=local-setup-code
+# Key that encrypts the TOTP secret (at least 32 characters). Changing it invalidates the authenticator.
+TOTP_ENCRYPTION_KEY=replace-with-a-long-local-key-0123456789
+# Turnstile. Empty turns the check off, local environment only; required in production.
+# Cloudflare test keys: 1x0000000000000000000000000000000AA (always passes).
+TURNSTILE_SECRET_KEY=

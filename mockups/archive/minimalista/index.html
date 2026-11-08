@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Agenda</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/mock.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <div class="mock">
+        <span>Mockup</span>
+        <nav><a href="/" aria-current="page">Site</a><a href="/admin">Admin</a></nav>
+      </div>
+      <main>
+        <div class="dayline">
+          <button id="date" type="button" aria-expanded="false"></button>
+          <span class="arrows">
+            <button id="prev" type="button" aria-label="Dia anterior">‹</button>
+            <button id="next" type="button" aria-label="Próximo dia">›</button>
+          </span>
+        </div>
+        <div class="calendar" id="calendar" hidden></div>
+        <p class="status" id="status" aria-live="polite"><i></i><span></span></p>
+        <p class="sub" id="sub"></p>
+        <ol class="rows" id="rows"></ol>
+        <p class="foot" id="foot"></p>
+      </main>
+    </div>
+
+    <script>
+      const state = loadState();
+      const el = (id) => document.getElementById(id);
+      let month = TODAY.slice(0, 7);
+      const nav = createDayNav(() => {
+        month = nav.day.slice(0, 7);
+        render();
+      });
+
+      function render() {
+        const info = dayInfo(state, nav.day);
+        el("date").textContent = dateLabel(info.iso);
+        el("status").className = `status ${info.now ? (info.now.state === "busy" ? "" : "free") : "plain"}`;
+        el("status").lastElementChild.textContent = info.now ? info.now.text : info.title;
+        el("sub").textContent = info.now?.mayShift ? "Pode atrasar" : "";
+        el("rows").innerHTML = rowsHtml(info);
+        el("foot").textContent = `Atualizado às ${state.updatedAt} · Horários no seu fuso`;
+        el("calendar").innerHTML = calendarHtml(state, month, nav.day);
+      }
+
+      el("prev").addEventListener("click", () => nav.step(-1));
+      el("next").addEventListener("click", () => nav.step(1));
+      el("date").addEventListener("click", () => {
+        const calendar = el("calendar");
+        calendar.hidden = !calendar.hidden;
+        el("date").setAttribute("aria-expanded", String(!calendar.hidden));
+      });
+      el("calendar").addEventListener("click", (event) => {
+        const target = event.target.closest("[data-day], [data-month]");
+        if (!target) return;
+        if (target.dataset.month) {
+          month = shiftMonth(month, Number(target.dataset.month));
+          render();
+          return;
+        }
+        el("calendar").hidden = true;
+        nav.go(target.dataset.day);
+      });
+      followChanges(state, render);
+      render();
+    </script>
+  </body>
+</html>

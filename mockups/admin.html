@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>agenda · admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;400&family=Geist+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/admin.css" />
+    <script src="/mock.js"></script>
+  </head>
+  <body>
+    <div class="clock" id="clock" role="img"></div>
+    <section class="window app" aria-label="Agenda, admin">
+      <header class="bar-title">
+        <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>salles — agenda --edit ◂ -zsh</span>
+      </header>
+      <main class="tui" id="tui">
+        <section class="pane nowpane" id="now" aria-label="Now"></section>
+        <section class="pane daypane" id="board" aria-label="Day"></section>
+        <div class="sidecol">
+          <section class="pane detail" id="detail-pane"><h2 id="detail-title"></h2><div class="detail-body" id="detail"></div></section>
+          <section class="pane logpane" aria-label="History"><h2>history</h2><ol id="log"></ol></section>
+        </div>
+      </main>
+      <section class="console" aria-label="Command line">
+        <div class="out" id="out" aria-live="polite"></div>
+        <form class="cmdline" id="cmdline" autocomplete="off">
+          <span class="prompt">salles@macbook ~ %</span>
+          <label class="cmdbox">
+            <input id="cmd" type="text" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Command" />
+            <span id="cmd-view" aria-hidden="true"></span>
+          </label>
+        </form>
+      </section>
+      <footer class="hints" id="hints"></footer>
+    </section>
+    <p class="mock">mockup<a href="/">site</a><a href="/admin" aria-current="page">admin</a></p>
+    <div class="tip" id="tip" hidden></div>
+
+    <script>
+      const state = loadState();
+      const el = (id) => document.getElementById(id);
+      const nowMinute = toMinutes(NOW);
+      const SNAP = 15;
+      const phone = matchMedia("(max-width: 760px)");
+      const undoStack = [];
+      const redoStack = [];
+      const log = [`${state.updatedAt} agenda opened`];
+      let selected = null; /* { day, id } */
+      let repeat = null; /* { days: Set of 0 to 6, weeks } */
+      let drag = null;
+      let error = "";
+      const calendar = { open: false, month: TODAY.slice(0, 7) };
+
+      const nav = createDayNav(
+        () => {
+          selected = null;
+          repeat = null;
+          error = "";
+          calendar.month = nav.day.slice(0, 7);
+          render();
+          focusTimeline();
+        },
+        { keys: false },
+      );
+
+      /* ---------------------------------------------- data */
+      const raw = (day) => state.days[day]?.busy ?? [];
+      const snapshot = () => JSON.stringify(state.days);
+      const find = (day, id) => blocksOf(state, day).find((block) => block.id === id) ?? null;
+      const snap = (minute) => Math.min(Math.round(minute / SNAP) * SNAP, DAY_END);
+
+      function patch(day, id, change) {
+        setBlocks(state, day, raw(day).map((block) => (block.id === id ? { ...block, ...change } : block)));
+      }
+
+      /** Free room around a block or a time. */
+      function gapAround(day, from, to, ignore) {
+        const others = blocksOf(state, day).filter((block) => block.id !== ignore);
+        return {
+          low: Math.max(0, ...others.filter((block) => block.to <= from).map((block) => block.to)),
+          high: Math.min(DAY_END, ...others.filter((block) => block.from >= to).map((block) => block.from)),
+        };
+      }
+
+      function clash(day, from, to, ignore) {
+        return blocksOf(state, day).find((block) => block.id !== ignore && block.from < to && from < block.to) ?? null;
+      }
+
+      /* Every change goes through here: saved, logged and undoable. */
+      function commit(message, before) {
+        undoStack.push({ before, message });
+        redoStack.length = 0;
+        log.unshift(`${NOW} ${message}`);
+        saveState(state);
+        render();
+      }
+
+      function change(message, mutate) {
+        const before = snapshot();
+        mutate();
+        commit(message, before);
+      }
+
+      function restore(from, to, prefix) {
+        const item = from.pop();
+        if (!item) return;
+        to.push({ before: snapshot(), message: item.message });
+        state.days = JSON.parse(item.before);
+        if (selected && !find(selected.day, selected.id)) selected = null;
+        log.unshift(`${NOW} ${prefix}: ${item.message}`);
+        saveState(state);
+        render();
+      }
+      const undo = () => restore(undoStack, redoStack, "undone");
+      const redo = () => restore(redoStack, undoStack, "redone");
+
+      /* ---------------------------------------------- screens */
+      const halfHours = (after, before, limit) => {
+        const times = [];
+        for (let minute = (Math.floor(after / 30) + 1) * 30; minute < before && times.length < limit; minute += 30)
+          times.push(minute);
+        return times;
+      };
+
+      function renderNow() {
+        const status = nowStatus(state);
+        const head = `<h2>right now</h2><div class="state"><span>${statusLine(status)}</span><span class="side">${NOW} · updated at ${state.updatedAt}</span></div>`;
+        if (!status.free) {
+          const times = halfHours(nowMinute, status.block.to, 3)
+            .map((minute) => `<button type="button" class="btn" data-free="${minute}">${toClock(minute)}</button>`)
+            .join("");
+          el("now").innerHTML = `${head}
+            <div class="group"><span>finished early? free from</span><button type="button" class="btn main" data-free="${nowMinute}">now</button>${times}</div>
+            <div class="group"><span>running late? add</span>
+              <button type="button" class="btn" data-delay="15">+15m</button>
+              <button type="button" class="btn" data-delay="30">+30m</button>
+              <button type="button" class="btn" data-delay="60">+1h</button>
+            </div>`;
+          return;
+        }
+        el("now").innerHTML = `${head}
+          <div class="group"><span>got busy? for</span>
+            <button type="button" class="btn" data-busy="30">30m</button>
+            <button type="button" class="btn" data-busy="60">1h</button>
+            <button type="button" class="btn" data-busy="120">2h</button>
+          </div>`;
+      }
+
+      function barHtml(block) {
+        const isSelected = selected?.id === block.id;
+        return `<div class="vbar ebar ${laneOf(block)} ${isSelected ? "selected" : ""} ${isPast(block, nav.day) ? "past" : ""}" data-bar="${block.id}" title="${rangeText(block)} ${blockName(block)}" style="--s:${(block.from / 1440) * 100}%;--w:${((block.to - block.from) / 1440) * 100}%">
+          <i class="grip" data-handle="from"></i><span>${rangeText(block)} ${blockName(block)}</span><i class="grip" data-handle="to"></i>
+        </div>`;
+      }
+
+      function freeBarHtml(item) {
+        return `<div class="vbar free ${isPast(item, nav.day) ? "past" : ""}" style="--s:${(item.from / 1440) * 100}%;--w:${((item.to - item.from) / 1440) * 100}%"><span>${rangeText(item)} free</span></div>`;
+      }
+
+      /* The day is the same picture the site shows: what you edit is what people see. */
+      function dayBoard(day) {
+        const free = freeOf(state, day).map(freeBarHtml).join("");
+        const busy = blocksOf(state, day).map(barHtml).join("");
+        return `<h2>what people see</h2>
+          <div class="dayhead-app">
+            <strong>${day === TODAY ? "today, " : ""}${dayTitle(day)}</strong>
+            <span class="row">
+              <button type="button" class="btn" data-step="-1" aria-label="Previous day">&larr;</button>
+              <button type="button" class="btn" data-today>today</button>
+              <button type="button" class="btn" data-step="1" aria-label="Next day">&rarr;</button>
+              <button type="button" class="btn" data-cal-toggle aria-expanded="${calendar.open}">month</button>
+            </span>
+          </div>
+          <div class="dayscroll">
+            ${calendar.open ? calHtml(state, calendar.month, day) : ""}
+            <div class="vboard edit">${verticalHours()}<div class="lane" data-lane>${free}${busy}</div>${verticalNow(day)}</div>
+          </div>`;
+      }
+
+      function renderBoard() {
+        const top = document.querySelector(".dayscroll")?.scrollTop ?? 0;
+        el("board").innerHTML = dayBoard(nav.day);
+        document.querySelector(".dayscroll").scrollTop = top;
+      }
+
+      function repeatHtml(label) {
+        if (!repeat)
+          return `<section><button type="button" class="btn" data-repeat style="width:100%">${label}</button></section>`;
+        const names = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+        const days = names
+          .map((name, index) => `<button type="button" class="btn" data-repeat-day="${index}" aria-pressed="${repeat.days.has(index)}">${name}</button>`)
+          .join("");
+        const weeks = [1, 2, 3, 4, 6, 8]
+          .map((count) => `<option value="${count}" ${count === repeat.weeks ? "selected" : ""}>${count} ${count === 1 ? "week" : "weeks"}</option>`)
+          .join("");
+        return `<section>
+          <p class="cap">${label}</p>
+          <div class="dayrow">${days}</div>
+          <div class="repeatline"><span>for</span><select id="repeat-weeks" aria-label="For how many weeks">${weeks}</select></div>
+          <div class="row" style="margin-top:6px">
+            <button type="button" class="btn main" data-repeat-apply style="flex:1">apply</button>
+            <button type="button" class="btn" data-repeat-cancel>cancel</button>
+          </div>
+        </section>`;
+      }
+
+      function blockPanel(block) {
+        const time = (name, label, minute) => `<label class="time"><span class="dim">${label}</span>
+          <input id="time-${name}" data-time="${name}" type="time" step="300" value="${toClock(minute)}" aria-label="${label}" />
+          <button type="button" class="btn" data-nudge="${name}:-15" aria-label="15 minutes less">-15</button>
+          <button type="button" class="btn" data-nudge="${name}:15" aria-label="15 minutes more">+15</button>
+        </label>`;
+        const types = [["", "busy", "busy"], ...Object.entries(BLOCK_TYPES).map(([key, type]) => [key, type.label, key])]
+          .map(
+            ([key, label, swatch]) => `<button type="button" class="btn" data-type="${key}" aria-pressed="${key === (block.type ?? "")}"><i class="${swatch}"></i>${label}</button>`,
+          )
+          .join("");
+        return `<h3>${dayLabel(selected.day)} · ${rangeText(block)} ${blockName(block)}</h3>
+          <section class="times">${time("from", "start", block.from)}${time("to", "end", block.to)}${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}</section>
+          <section><p class="cap">type</p><div class="types">${types}</div></section>
+          ${repeatHtml("copy to other days")}
+          <section class="row">
+            <button type="button" class="btn danger" data-release style="flex:1">delete block</button>
+            <button type="button" class="btn" data-deselect>done</button>
+          </section>`;
+      }
+
+      function dayPanel(day) {
+        const blocks = blocksOf(state, day);
+        const summary = blocks.length ? `<p class="cap">${count(blocks.length, "busy block")}</p>` : '<p class="free-note">free all day</p>';
+        return `<section>${summary}</section>
+          <section class="row">
+            <button type="button" class="btn main" data-add style="flex:1" ${freeOf(state, day).length ? "" : "disabled"}>+ add block</button>
+          </section>
+          <section class="row">
+            <button type="button" class="btn" data-fill style="flex:1">busy all day</button>
+            <button type="button" class="btn" data-clear style="flex:1" ${blocks.length ? "" : "disabled"}>free all day</button>
+          </section>
+          ${blocks.length ? repeatHtml("copy to other days") : ""}`;
+      }
+
+      function renderDetail() {
+        const block = selected ? find(selected.day, selected.id) : null;
+        el("detail-pane").classList.toggle("floating", Boolean(block));
+        el("detail-title").textContent = block ? "edit block" : "this day";
+        el("detail").innerHTML = block ? blockPanel(block) : dayPanel(nav.day);
+      }
+
+      /* The hints follow what can be done right now. */
+      function hintsHtml() {
+        if (phone.matches) return `<span>${selected ? "drag the handles to resize" : "tap the day to add a block"}</span>`;
+        const items = selected
+          ? [["drag", "move"], ["edges", "resize"], ["↑↓", "move 15min"], ["⇧↑↓", "change end"], ["⌫", "delete"], ["esc", "done"]]
+          : [["drag on the day", "add a block"], ["click a block", "edit it"], ["←→", "change day"]];
+        return items.map(([key, does]) => `<span><b>${key}</b> ${does}</span>`).join("");
+      }
+
+      function renderSide() {
+        el("log").innerHTML = log.slice(0, 8).map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+        el("hints").innerHTML = `${hintsHtml()}
+          <span class="push">
+            <button type="button" data-undo ${undoStack.length ? "" : "disabled"}>undo</button>
+            <button type="button" data-redo ${redoStack.length ? "" : "disabled"}>redo</button>
+            <button type="button" data-reset>reset</button>
+          </span>`;
+      }
+
+      function render() {
+        renderNow();
+        renderBoard();
+        renderDetail();
+        renderSide();
+      }
+
+      /* ---------------------------------------------- dragging */
+      function minuteAt(lane, event) {
+        const box = lane.getBoundingClientRect();
+        return Math.max(0, Math.min(1, (event.clientY - box.top) / box.height)) * 1440;
+      }
+
+      function showTip(event, text) {
+        const tip = el("tip");
+        tip.hidden = false;
+        tip.textContent = text;
+        tip.style.left = `${event.clientX}px`;
+        tip.style.top = `${event.clientY}px`;
+      }
+
+      function select(day, id) {
+        selected = { day, id };
+        repeat = null;
+        error = "";
+        if (day !== nav.day) {
+          nav.day = day;
+          history.replaceState(null, "", `#${day}`);
+        }
+        render();
+      }
+
+      /* A new block stays its own block, even right next to another one. */
+      function createAt(day, minute) {
+        const start = Math.max(Math.min(snap(minute - 30), DAY_END - SNAP), 0);
+        if (clash(day, start, start + SNAP, null)) return;
+        const end = Math.min(start + 60, gapAround(day, start, start, null).high);
+        const id = newId();
+        change(`busy, ${dayLabel(day)} ${toClock(start)}-${toClock(end)}`, () =>
+          setBlocks(state, day, [...raw(day), { id, from: toClock(start), to: toClock(end) }]),
+        );
+        select(day, id);
+      }
+
+      document.addEventListener("pointerdown", (event) => {
+        const lane = event.target.closest("[data-lane]");
+        if (!lane || event.button) return;
+        const day = nav.day;
+        const barEl = event.target.closest("[data-bar]");
+        const handle = event.target.closest("[data-handle]");
+        const touch = event.pointerType !== "mouse";
+        const base = { day, touch, before: snapshot(), x: event.clientX, y: event.clientY, moved: false };
+        if (barEl) {
+          const id = barEl.dataset.bar;
+          const block = find(day, id);
+          const room = gapAround(day, block.from, block.to, id);
+          if (handle) drag = { ...base, mode: "resize", edge: handle.dataset.handle, id, room };
+          else if (touch && selected?.id !== id) drag = { ...base, mode: "tapbar", id };
+          else drag = { ...base, mode: "move", id, grab: minuteAt(lane, event) - block.from, size: block.to - block.from, room };
+          if (drag.mode !== "tapbar") event.preventDefault();
+          return;
+        }
+        const minute = minuteAt(lane, event);
+        drag = { ...base, mode: touch ? "tap" : "create", anchor: snap(minute), minute, room: gapAround(day, minute, minute, null) };
+      });
+
+      const geometry = () => document.querySelector(".lane[data-lane]");
+
+      document.addEventListener("pointermove", (event) => {
+        if (!drag) {
+          const lane = event.pointerType === "mouse" && event.target.closest?.("[data-lane]");
+          if (lane && !event.target.closest("[data-bar]")) showTip(event, toClock(snap(minuteAt(lane, event))));
+          else el("tip").hidden = true;
+          return;
+        }
+        if (drag.mode === "tap" || drag.mode === "tapbar") return;
+        if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 4) return;
+        drag.moved = true;
+        const minute = minuteAt(geometry(), event);
+        let label = "";
+        if (drag.mode === "create") {
+          if (!drag.id) {
+            drag.id = newId();
+            selected = { day: drag.day, id: drag.id };
+          }
+          const end = snap(minute);
+          const from = Math.max(Math.min(drag.anchor, end), drag.room.low);
+          const to = Math.max(Math.min(Math.max(drag.anchor, end), drag.room.high), from + SNAP);
+          setBlocks(state, drag.day, [
+            ...raw(drag.day).filter((block) => block.id !== drag.id),
+            { id: drag.id, from: toClock(from), to: toClock(to) },
+          ]);
+          label = `${toClock(from)}-${toClock(to)}`;
+        } else if (drag.mode === "resize") {
+          const block = find(drag.day, drag.id);
+          if (drag.edge === "from") patch(drag.day, drag.id, { from: toClock(Math.max(drag.room.low, Math.min(snap(minute), block.to - SNAP))) });
+          else patch(drag.day, drag.id, { to: toClock(Math.min(drag.room.high, Math.max(snap(minute), block.from + SNAP))) });
+          label = rangeText(find(drag.day, drag.id));
+        } else {
+          const start = Math.round((minute - drag.grab) / SNAP) * SNAP;
+          const from = Math.max(drag.room.low, Math.min(start, drag.room.high - drag.size));
+          patch(drag.day, drag.id, { from: toClock(from), to: toClock(from + drag.size) });
+          label = rangeText(find(drag.day, drag.id));
+        }
+        showTip(event, label);
+        renderBoard();
+      });
+
+      function endDrag() {
+        const finished = drag;
+        drag = null;
+        el("tip").hidden = true;
+        if (!finished) return;
+        if (finished.moved) {
+          const block = find(finished.day, finished.id);
+          const name = finished.mode === "create" ? "created" : finished.mode === "resize" ? "resized" : "moved";
+          commit(`${name}, ${dayLabel(finished.day)} ${rangeText(block)} ${blockName(block)}`, finished.before);
+          select(finished.day, finished.id);
+          return;
+        }
+        if (finished.mode === "tap") createAt(finished.day, finished.minute);
+        else if (finished.mode === "tapbar" || finished.mode === "move") select(finished.day, finished.id);
+        else if (finished.mode === "create") {
+          selected = null;
+          repeat = null;
+          render();
+        }
+      }
+      document.addEventListener("pointerup", endDrag);
+      document.addEventListener("pointercancel", () => {
+        if (drag?.moved) {
+          state.days = JSON.parse(drag.before);
+          render();
+        }
+        drag = null;
+        el("tip").hidden = true;
+      });
+      document.addEventListener("dblclick", (event) => {
+        const lane = event.target.closest("[data-lane]");
+        if (!lane || event.target.closest("[data-bar]") || phone.matches) return;
+        createAt(nav.day, minuteAt(lane, event));
+      });
+
+      /* ---------------------------------------------- buttons */
+      function setTime(name, minute) {
+        const { day, id } = selected;
+        const block = find(day, id);
+        const from = name === "from" ? minute : block.from;
+        const to = name === "to" ? minute : block.to;
+        error = "";
+        if (to <= from) error = "end must be after start";
+        const other = !error && clash(day, from, to, id);
+        if (other) error = `conflicts with ${rangeText(other)}`;
+        if (error) {
+          renderDetail();
+          return;
+        }
+        change(`resized, ${dayLabel(day)} ${toClock(from)}-${toClock(to)}`, () =>
+          patch(day, id, { from: toClock(from), to: toClock(to) }),
+        );
+      }
+
+      function targetDays() {
+        const monday = weekOf(nav.day)[0];
+        const days = [];
+        for (let week = 0; week < repeat.weeks; week += 1)
+          for (const index of [...repeat.days].sort())
+            days.push(addDays(monday, week * 7 + index));
+        return days.filter((day) => day !== nav.day && day <= LAST_DAY);
+      }
+
+      function applyRepeat() {
+        const block = selected ? find(selected.day, selected.id) : null;
+        const days = targetDays();
+        const before = snapshot();
+        let done = 0;
+        for (const day of days) {
+          if (block) {
+            if (clash(day, block.from, block.to, null)) continue;
+            addBusy(state, day, block.from, block.to, block.type);
+          } else {
+            setBlocks(state, day, raw(nav.day).map((item) => ({ ...item, id: newId() })));
+          }
+          done += 1;
+        }
+        const skipped = days.length - done;
+        repeat = null;
+        commit(`copied to ${count(done, "day")}${skipped ? `, ${skipped} with conflicts` : ""}`, before);
+      }
+
+      document.addEventListener("click", (event) => {
+        const target = event.target.closest("button");
+        if (!target) return;
+        const data = target.dataset;
+        if (data.free) {
+          const minute = Number(data.free);
+          change(`free from ${toClock(minute)}`, () => freeFrom(state, TODAY, minute));
+        } else if (data.delay) {
+          const block = nowStatus(state).block;
+          const end = Math.min(block.to + Number(data.delay), DAY_END);
+          change(`running late, ${blockName(block)} until ${toClock(end)}`, () => patch(TODAY, block.id, { to: toClock(end) }));
+        } else if (data.busy) {
+          const end = Math.min(nowMinute + Number(data.busy), DAY_END);
+          change(`busy until ${toClock(end)}`, () => addBusy(state, TODAY, nowMinute, end));
+        } else if ("deselect" in data) {
+          selected = null;
+          repeat = null;
+          error = "";
+          render();
+        } else if (data.nudge) {
+          const [name, delta] = data.nudge.split(":");
+          const block = find(selected.day, selected.id);
+          setTime(name, Math.max(0, Math.min(DAY_END, block[name] + Number(delta))));
+        } else if ("type" in data) {
+          const { day, id } = selected;
+          change(`type: ${BLOCK_TYPES[data.type]?.label ?? "busy"}`, () => {
+            const block = raw(day).find((item) => item.id === id);
+            const { type, ...rest } = block;
+            setBlocks(state, day, raw(day).map((item) => (item.id === id ? (data.type ? { ...rest, type: data.type } : rest) : item)));
+          });
+        } else if ("release" in data) {
+          const { day, id } = selected;
+          const block = find(day, id);
+          selected = null;
+          change(`deleted, ${dayLabel(day)} ${rangeText(block)}`, () => setBlocks(state, day, raw(day).filter((item) => item.id !== id)));
+        } else if ("add" in data) {
+          /* The first free time from now on, or from 9:00 on another day. */
+          const wanted = nav.day === TODAY ? Math.ceil(nowMinute / 30) * 30 : 540;
+          const slots = freeOf(state, nav.day);
+          const fits = (item) => item.to - Math.max(item.from, wanted) >= SNAP;
+          const slot = slots.find(fits) ?? slots[0];
+          createAt(nav.day, (fits(slot) ? Math.max(slot.from, wanted) : slot.from) + 30);
+        } else if ("fill" in data) {
+          selected = null;
+          change(`busy all day, ${dayLabel(nav.day)}`, () => setBlocks(state, nav.day, [{ id: newId(), from: "00:00", to: "23:59" }]));
+        } else if ("clear" in data) {
+          selected = null;
+          change(`free all day, ${dayLabel(nav.day)}`, () => setBlocks(state, nav.day, []));
+        } else if ("repeat" in data) {
+          const monday = weekOf(nav.day)[0];
+          repeat = { days: new Set([daysFromMonday(monday, nav.day)]), weeks: 1 };
+          renderDetail();
+        } else if (data.repeatDay) {
+          const index = Number(data.repeatDay);
+          if (repeat.days.has(index)) repeat.days.delete(index);
+          else repeat.days.add(index);
+          renderDetail();
+        } else if ("repeatApply" in data) {
+          applyRepeat();
+        } else if ("repeatCancel" in data) {
+          repeat = null;
+          renderDetail();
+        } else if ("undo" in data) {
+          undo();
+        } else if ("redo" in data) {
+          redo();
+        } else if ("reset" in data) {
+          resetState();
+          location.reload();
+        } else {
+          handleDayClick(event, nav, calendar, render);
+        }
+      });
+
+      const daysFromMonday = (monday, day) => Math.round((Date.parse(day) - Date.parse(monday)) / DAY_MS);
+
+      document.addEventListener("change", (event) => {
+        if (event.target.id === "repeat-weeks") repeat.weeks = Number(event.target.value);
+        if (event.target.dataset.time && event.target.value) setTime(event.target.dataset.time, toMinutes(event.target.value));
+      });
+
+      /* ---------------------------------------------- keyboard */
+      addEventListener("keydown", (event) => {
+        const typing = isTyping(event);
+        const command = event.metaKey || event.ctrlKey;
+        if (command && event.key.toLowerCase() === "z" && !(typing && event.target.id === "cmd")) {
+          event.preventDefault();
+          if (event.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if (typing) return;
+        if (event.key === "Escape") {
+          selected = null;
+          repeat = null;
+          render();
+          return;
+        }
+        if (selected) {
+          const block = find(selected.day, selected.id);
+          const delta = { ArrowUp: -SNAP, ArrowDown: SNAP }[event.key];
+          if (delta) {
+            event.preventDefault();
+            const { low, high } = gapAround(selected.day, block.from, block.to, block.id);
+            if (event.shiftKey) {
+              const to = Math.max(block.from + SNAP, Math.min(high, block.to + delta));
+              change(`resized, ${dayLabel(selected.day)} ${toClock(block.from)}-${toClock(to)}`, () => patch(selected.day, block.id, { to: toClock(to) }));
+            } else {
+              const size = block.to - block.from;
+              const from = Math.max(low, Math.min(block.from + delta, high - size));
+              change(`moved, ${dayLabel(selected.day)} ${toClock(from)}-${toClock(from + size)}`, () =>
+                patch(selected.day, block.id, { from: toClock(from), to: toClock(from + size) }),
+              );
+            }
+            return;
+          }
+          /* Holding Backspace in the prompt must not run past the text into a block. */
+          if ((event.key === "Backspace" || event.key === "Delete") && !event.repeat) {
+            event.preventDefault();
+            document.querySelector("[data-release]")?.click();
+            return;
+          }
+        }
+        const moves = { ArrowLeft: -1, ArrowRight: 1 };
+        if (moves[event.key]) {
+          event.preventDefault();
+          nav.step(moves[event.key]);
+        }
+      });
+
+      /* On a phone, the timeline opens at the time that matters, not at midnight. */
+      function focusTimeline() {
+        if (!phone.matches) return;
+        const tui = el("tui");
+        const lane = document.querySelector(".vboard .lane");
+        const minute = nav.day === TODAY ? nowMinute : (blocksOf(state, nav.day)[0]?.from ?? 480);
+        const y = lane.getBoundingClientRect().top - tui.getBoundingClientRect().top + tui.scrollTop;
+        tui.scrollTop = y + (minute / 1440) * lane.offsetHeight - el("now").offsetHeight - 70;
+      }
+
+      /* ---------------------------------------------- commands */
+      const ADMIN_HELP = [
+        ["free 11", "free from 11:00: the block ends there", "free 11"],
+        ["free 14-15", "open a gap in the day", "free 14-15"],
+        ["free day", "clear the whole day", "free day"],
+        ["busy 14-16", "add a busy block", "busy 14-16"],
+        ["busy 16-18 airport", "add one with a type", "busy 16-18 airport"],
+        ["flight nov 27 7-13", "the type as a command, on any day", "flight nov 27 7-13"],
+        ["busy 1h", "busy from now, for 1h", "busy 1h"],
+        ["delay 30m", "the current block runs late", "delay 30m"],
+        ["rm 14", "remove the block at 14:00", "rm 14"],
+        ["undo", "undo the last change"],
+        ["redo", "redo it"],
+        ["reset", "restore the sample data", "reset"],
+        ...READ_HELP,
+      ];
+      const usage = (text) => [`<span class="dim">usage: ${escapeHtml(text)}</span>`];
+      const readDay = (words) => (words.length ? parseDay(words.join(" "), nav.day) : nav.day);
+
+      /** Runs a change from the prompt and shows the day it touched. Returns null when nothing changed. */
+      function edit(message, day, mutate) {
+        const shape = () => JSON.stringify(blocksOf(state, day).map(({ from, to, type }) => [from, to, type]));
+        const before = snapshot();
+        const was = shape();
+        mutate();
+        if (shape() === was) {
+          state.days = JSON.parse(before);
+          return null;
+        }
+        selected = null;
+        repeat = null;
+        error = "";
+        commit(message, before);
+        nav.go(day);
+        return [message];
+      }
+
+      function freeCommand(args) {
+        if (!args.length) return listFree(state, nav.day);
+        if (args[0] === "day" || args[0] === "all") {
+          const day = readDay(args.slice(1));
+          if (!day || !inCalendar(day)) return usage("free day [date]");
+          return edit(`free all day, ${dayLabel(day)}`, day, () => setBlocks(state, day, [])) ?? ["already free all day"];
+        }
+        const words = args[0] === "from" ? args.slice(1) : args;
+        const { range, rest } = takeRange(words);
+        if (range) {
+          const day = readDay(rest);
+          if (!day || !inCalendar(day)) return usage("free <from>-<to> [date]");
+          if (range.to <= range.from) return [bad("end must be after start")];
+          const text = `${toClock(range.from)}-${toClock(range.to)}`;
+          return edit(`free ${text}, ${dayLabel(day)}`, day, () => clearRange(state, day, range.from, range.to)) ?? [`already free ${text}`];
+        }
+        const minute = parseClock(words[0] ?? "");
+        const day = readDay(words.slice(1));
+        if (minute === null || !day || !inCalendar(day)) return usage("free <time> [date]");
+        return edit(`free from ${toClock(minute)}, ${dayLabel(day)}`, day, () => freeFrom(state, day, minute)) ?? [`already free at ${toClock(minute)}`];
+      }
+
+      function busyCommand(args) {
+        if (!args.length) return listBusy(state, nav.day);
+        const type = args.find((word) => BLOCK_TYPES[word]) ?? null;
+        const words = args.filter((word) => !BLOCK_TYPES[word]);
+        const name = type ?? "busy";
+        const help = usage(`${name} <from>-<to> [date]`);
+        if (words[0] === "day") {
+          const day = readDay(words.slice(1));
+          if (!day || !inCalendar(day)) return help;
+          const block = { id: newId(), from: "00:00", to: "23:59", ...(type ? { type } : {}) };
+          return edit(`busy all day, ${dayLabel(day)}`, day, () => setBlocks(state, day, [block])) ?? ["already full"];
+        }
+        const size = words.length === 1 && !parseRange(words[0]) ? parseDuration(words[0]) : null;
+        const { range, rest } = takeRange(words);
+        const span = size ? { from: nowMinute, to: Math.min(nowMinute + size, DAY_END) } : range;
+        const day = size ? TODAY : readDay(rest);
+        if (!span || !day || !inCalendar(day)) return help;
+        if (span.to <= span.from) return [bad("end must be after start")];
+        const other = blocksOf(state, day).find((block) => block.from < span.to && span.from < block.to && block.type !== type);
+        if (other) return [bad(`conflicts with ${rangeText(other)} ${blockName(other)}`)];
+        const text = `${name}, ${dayLabel(day)} ${toClock(span.from)}-${toClock(span.to)}`;
+        return edit(text, day, () => addBusy(state, day, span.from, span.to, type)) ?? ["nothing to change"];
+      }
+
+      function delayCommand(args) {
+        const size = parseDuration(args[0] ?? "");
+        if (!size) return usage("delay <30m|1h>");
+        const block = nowStatus(state).block;
+        if (!block) return [bad("nothing is running right now")];
+        const end = Math.min(block.to + size, DAY_END);
+        return edit(`running late, ${blockName(block)} until ${toClock(end)}`, TODAY, () => patch(TODAY, block.id, { to: toClock(end) })) ?? ["nothing to change"];
+      }
+
+      function removeCommand(args) {
+        const minute = parseClock(args[0] ?? "");
+        const day = readDay(args.slice(1));
+        if (minute === null || !day || !inCalendar(day)) return usage("rm <time> [date]");
+        const block = blocksOf(state, day).find((item) => item.from <= minute && minute < item.to);
+        if (!block) return [`no block at ${toClock(minute)}`];
+        return edit(`deleted, ${dayLabel(day)} ${rangeText(block)}`, day, () => setBlocks(state, day, raw(day).filter((item) => item.id !== block.id)));
+      }
+
+      phone.addEventListener("change", render);
+      followChanges(state, render);
+      render();
+      focusTimeline();
+      createShell({
+        state,
+        nav,
+        calendar,
+        repaint: render,
+        help: ADMIN_HELP,
+        hint: "free 11 · busy 14-16 flight · delay 30m · help",
+        keepArrows: () => Boolean(selected),
+        commands: {
+          free: freeCommand,
+          busy: busyCommand,
+          flight: (args) => busyCommand([...args, "flight"]),
+          airport: (args) => busyCommand([...args, "airport"]),
+          transit: (args) => busyCommand([...args, "transit"]),
+          delay: delayCommand,
+          late: delayCommand,
+          rm: removeCommand,
+          undo() {
+            const last = undoStack.at(-1);
+            if (!last) return ["nothing to undo"];
+            undo();
+            return [`undone: ${last.message}`];
+          },
+          redo() {
+            const last = redoStack.at(-1);
+            if (!last) return ["nothing to redo"];
+            redo();
+            return [`redone: ${last.message}`];
+          },
+          reset() {
+            resetState();
+            location.reload();
+          },
+        },
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Admin · Agenda</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/mock.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <div class="mock">
+        <span>Mockup</span>
+        <nav><a href="/">Site</a><a href="/admin" aria-current="page">Admin</a></nav>
+      </div>
+      <main>
+        <div class="dayline">
+          <button id="date" type="button" aria-expanded="false"></button>
+          <span class="arrows">
+            <button id="prev" type="button" aria-label="Dia anterior">‹</button>
+            <button id="next" type="button" aria-label="Próximo dia">›</button>
+          </span>
+        </div>
+        <div class="calendar" id="calendar" hidden></div>
+        <p class="status" id="status" aria-live="polite"><i></i><span></span></p>
+        <div class="fix" id="fix"></div>
+        <ol class="rows" id="rows"></ol>
+        <p class="foot">
+          Horário disponível: <button id="hours" type="button"></button>
+          · <button id="reset" type="button">Restaurar exemplo</button>
+        </p>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" hidden>
+      <span id="toast-text"></span>
+      <button id="undo" type="button">Desfazer</button>
+    </div>
+
+    <dialog id="block-sheet">
+      <form id="block-form">
+        <h2 id="block-title"></h2>
+        <div class="times">
+          <label>Início<input name="from" type="time" step="300" required /></label>
+          <label>Fim<input name="to" type="time" step="300" required /></label>
+        </div>
+        <div class="group">
+          Tipo
+          <div class="chips" id="type-chips"></div>
+        </div>
+        <p class="error" id="block-error"></p>
+        <div class="actions">
+          <button type="submit" class="save">Salvar</button>
+          <button type="button" class="quiet" id="block-free">Liberar</button>
+          <button type="button" class="quiet" id="block-close">Fechar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="time-sheet">
+      <form id="time-form">
+        <h2 id="time-title"></h2>
+        <div class="times" style="grid-template-columns: 1fr"><input name="time" type="time" step="300" required aria-label="Horário" /></div>
+        <p class="error" id="time-error"></p>
+        <div class="actions">
+          <button type="submit" class="save">Confirmar</button>
+          <button type="button" class="quiet" id="time-close">Fechar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="hours-sheet">
+      <form id="hours-form">
+        <h2>Horário disponível</h2>
+        <div class="times">
+          <label>Das<input name="from" type="time" step="1800" required /></label>
+          <label>Até<input name="to" type="time" step="1800" required /></label>
+        </div>
+        <div class="actions">
+          <button type="submit" class="save">Salvar</button>
+          <button type="button" class="quiet" id="hours-close">Fechar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script>
+      const state = loadState();
+      const el = (id) => document.getElementById(id);
+      const nowMinute = toMinutes(NOW);
+      let month = TODAY.slice(0, 7);
+      let editing = null;
+      let blockType = null;
+      let timeAction = null;
+      let undoState = null;
+      let toastTimer = 0;
+      const nav = createDayNav(() => {
+        month = nav.day.slice(0, 7);
+        render();
+      });
+
+      const blocksOf = (iso) => state.days[iso]?.busy ?? [];
+
+      /* Toda correção passa por aqui: salva, redesenha e oferece desfazer. */
+      function apply(iso, message, change) {
+        const before = JSON.stringify(state.days[iso] ?? null);
+        change();
+        saveState(state);
+        undoState = { iso, before };
+        el("toast-text").textContent = message;
+        el("toast").hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => (el("toast").hidden = true), 6000);
+        render();
+      }
+
+      /** Próximos horários redondos dentro do trecho. */
+      function halfHours(after, before, limit = 3) {
+        const times = [];
+        for (let minute = (Math.floor(after / 30) + 1) * 30; minute < before && times.length < limit; minute += 30)
+          times.push(minute);
+        return times;
+      }
+
+      function fixHtml(info) {
+        if (info.now?.state === "busy") {
+          const chips = halfHours(nowMinute, info.now.segment.to)
+            .map((minute) => `<button type="button" class="chip" data-free="${minute}">${toClock(minute)}</button>`)
+            .join("");
+          return `
+            <p class="label">Livre a partir de</p>
+            <div class="chips">
+              <button type="button" class="chip main" data-free="${nowMinute}">Agora</button>
+              ${chips}
+              <button type="button" class="chip" data-time="free">Outro</button>
+            </div>
+            <p class="label">Vai atrasar</p>
+            <div class="chips">
+              <button type="button" class="chip" data-extend="15">+15 min</button>
+              <button type="button" class="chip" data-extend="30">+30 min</button>
+              <button type="button" class="chip" data-extend="60">+1 h</button>
+            </div>`;
+        }
+        if (info.now?.state === "free")
+          return `
+            <p class="label">Ocupado por</p>
+            <div class="chips">
+              <button type="button" class="chip" data-busy="30">30 min</button>
+              <button type="button" class="chip" data-busy="60">1 h</button>
+              <button type="button" class="chip" data-busy="120">2 h</button>
+              <button type="button" class="chip" data-time="busy">Até…</button>
+            </div>`;
+        return "";
+      }
+
+      function render() {
+        const info = dayInfo(state, nav.day);
+        el("date").textContent = dateLabel(info.iso);
+        el("status").className = `status ${info.now ? (info.now.state === "busy" ? "" : "free") : "plain"}`;
+        el("status").lastElementChild.textContent = info.now ? info.now.text : info.title;
+        const fix = fixHtml(info);
+        el("fix").hidden = !fix;
+        el("fix").innerHTML = fix;
+        el("rows").innerHTML = rowsHtml(info, { interactive: true });
+        el("hours").textContent = `${state.window.from} – ${state.window.to}`;
+        el("calendar").innerHTML = calendarHtml(state, month, nav.day);
+      }
+
+      function typeChips() {
+        el("type-chips").innerHTML = [[null, "Ocupado"], ...Object.entries(BLOCK_TYPES).map(([key, type]) => [key, type.label])]
+          .map(([key, label]) => `<button type="button" class="chip" data-type="${key ?? ""}" aria-pressed="${key === blockType}">${label}</button>`)
+          .join("");
+      }
+
+      /* Toque em uma linha: horário ocupado abre para editar; horário livre, para marcar. */
+      function openRow(row) {
+        const index = row.dataset.index;
+        const form = el("block-form");
+        editing = index === undefined ? null : Number(index);
+        el("block-error").textContent = "";
+        if (editing === null) {
+          const from = Number(row.dataset.from);
+          form.elements.from.value = toClock(from);
+          form.elements.to.value = toClock(Math.min(from + 60, Number(row.dataset.to)));
+          blockType = null;
+          el("block-title").textContent = "Marcar como ocupado";
+        } else {
+          const block = blocksOf(nav.day)[editing];
+          form.elements.from.value = block.from;
+          form.elements.to.value = block.to;
+          blockType = block.type ?? null;
+          el("block-title").textContent = `${block.from} – ${block.to}`;
+        }
+        el("block-free").hidden = editing === null;
+        typeChips();
+        el("block-sheet").showModal();
+      }
+
+      function openTime(kind) {
+        timeAction = kind;
+        el("time-form").reset();
+        el("time-error").textContent = "";
+        el("time-title").textContent = kind === "free" ? "Livre a partir de" : "Ocupado até";
+        el("time-sheet").showModal();
+      }
+
+      function currentBlock() {
+        const segment = dayInfo(state, TODAY).now?.segment;
+        return segment?.state === "busy" ? segment : null;
+      }
+
+      document.addEventListener("click", (event) => {
+        const target = event.target.closest("[data-free], [data-busy], [data-extend], [data-time], [data-day], [data-month], .row, [data-type]");
+        if (!target) return;
+        const data = target.dataset;
+        if (data.free) {
+          const minute = Number(data.free);
+          apply(TODAY, `Livre a partir de ${toClock(minute)}`, () => freeFrom(state, TODAY, minute));
+        } else if (data.busy) {
+          const end = Math.min(nowMinute + Number(data.busy), windowOf(state).to);
+          apply(TODAY, `Ocupado até ${toClock(end)}`, () => addBusy(state, TODAY, nowMinute, end));
+        } else if (data.extend) {
+          const block = currentBlock();
+          const end = Math.min(block.to + Number(data.extend), windowOf(state).to);
+          apply(TODAY, `Ocupado até ${toClock(end)}`, () => {
+            const blocks = blocksOf(TODAY).map((item, index) => (index === block.index ? { ...item, to: toClock(end) } : item));
+            setBlocks(state, TODAY, blocks);
+          });
+        } else if (data.time) {
+          openTime(data.time);
+        } else if (data.month) {
+          month = shiftMonth(month, Number(data.month));
+          render();
+        } else if (data.day) {
+          el("calendar").hidden = true;
+          nav.go(data.day);
+        } else if ("type" in data) {
+          blockType = data.type || null;
+          typeChips();
+        } else if (target.matches("button.row")) {
+          openRow(target);
+        }
+      });
+
+      el("prev").addEventListener("click", () => nav.step(-1));
+      el("next").addEventListener("click", () => nav.step(1));
+      el("date").addEventListener("click", () => {
+        const calendar = el("calendar");
+        calendar.hidden = !calendar.hidden;
+        el("date").setAttribute("aria-expanded", String(!calendar.hidden));
+      });
+      el("undo").addEventListener("click", () => {
+        if (!undoState) return;
+        const previous = JSON.parse(undoState.before);
+        if (previous) state.days[undoState.iso] = previous;
+        else delete state.days[undoState.iso];
+        saveState(state);
+        undoState = null;
+        el("toast").hidden = true;
+        render();
+      });
+      for (const name of ["block", "time", "hours"])
+        el(`${name}-close`).addEventListener("click", () => el(`${name}-sheet`).close());
+
+      el("block-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const form = new FormData(event.target);
+        const from = form.get("from");
+        const to = form.get("to");
+        if (to <= from) {
+          el("block-error").textContent = "O fim precisa ser depois do início.";
+          return;
+        }
+        const blocks = blocksOf(nav.day).filter((_, index) => index !== editing);
+        el("block-sheet").close();
+        apply(nav.day, `${BLOCK_TYPES[blockType]?.label ?? "Ocupado"}, ${from} – ${to}`, () => {
+          setBlocks(state, nav.day, blocks);
+          addBusy(state, nav.day, toMinutes(from), toMinutes(to), blockType);
+        });
+      });
+      el("block-free").addEventListener("click", () => {
+        const block = blocksOf(nav.day)[editing];
+        el("block-sheet").close();
+        apply(nav.day, `Livre, ${block.from} – ${block.to}`, () =>
+          setBlocks(state, nav.day, blocksOf(nav.day).filter((_, index) => index !== editing)),
+        );
+      });
+      el("time-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const minute = toMinutes(new FormData(event.target).get("time"));
+        if (timeAction === "free") {
+          const block = currentBlock();
+          if (minute <= block.from || minute >= block.to) {
+            el("time-error").textContent = `Escolha um horário entre ${toClock(block.from)} e ${toClock(block.to)}.`;
+            return;
+          }
+          el("time-sheet").close();
+          apply(TODAY, `Livre a partir de ${toClock(minute)}`, () => freeFrom(state, TODAY, minute));
+        } else {
+          if (minute <= nowMinute) {
+            el("time-error").textContent = `Escolha um horário depois de ${NOW}.`;
+            return;
+          }
+          el("time-sheet").close();
+          apply(TODAY, `Ocupado até ${toClock(minute)}`, () => addBusy(state, TODAY, nowMinute, minute));
+        }
+      });
+      el("hours").addEventListener("click", () => {
+        const form = el("hours-form");
+        form.elements.from.value = state.window.from;
+        form.elements.to.value = state.window.to;
+        el("hours-sheet").showModal();
+      });
+      el("hours-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(event.target));
+        if (values.to <= values.from) return;
+        state.window = values;
+        saveState(state);
+        el("hours-sheet").close();
+        render();
+      });
+      el("reset").addEventListener("click", () => {
+        resetState();
+        location.reload();
+      });
+      followChanges(state, render);
+      render();
+    </script>
+  </body>
+</html>

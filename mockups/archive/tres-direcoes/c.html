@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#26221d" />
+    <title>C · Agenda de mesa</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <script src="/mock.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <style>
+      :root {
+        --desk: #26221d;
+        --paper: #f6f1e6;
+        --paper-2: #efe8d9;
+        --ink: #1c1916;
+        --ink-2: #6e6557;
+        --rule: #ddd3c0;
+        --red: #c6311f;
+        --marker: #ffe45a;
+      }
+      html, body { height: 100%; }
+      body { background: var(--desk); color: var(--ink); font-family: Archivo, sans-serif; -webkit-font-smoothing: antialiased; font-feature-settings: "tnum"; }
+      button { cursor: pointer; }
+      .desk { height: calc(100dvh - 28px); display: grid; place-items: center; }
+      .book { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; background: var(--paper); perspective: 2200px; }
+      .page { min-width: 0; min-height: 0; background: var(--paper); }
+
+      /* Página do dia */
+      .left { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; padding: 12px 16px 12px; border-bottom: 2px solid var(--ink); }
+      .num { font-family: Anton, sans-serif; font-size: 112px; line-height: 1; letter-spacing: -.01em; }
+      .num.sunday { color: var(--red); }
+      .ptop { display: flex; gap: 8px; align-items: baseline; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+      .ptop em { font-style: normal; padding: 1px 6px 0; border: 1.5px solid var(--red); color: var(--red); font-size: 11px; transform: rotate(-3deg); }
+      .wd { margin-top: 2px; font-family: Anton, sans-serif; font-size: 26px; line-height: 1.1; text-transform: uppercase; letter-spacing: .01em; }
+      .place { margin-top: 4px; font-size: 14px; font-weight: 600; }
+      .place span { font-weight: 400; color: var(--ink-2); }
+      .now { margin-top: 1px; font-size: 14px; font-weight: 500; }
+      .now mark { background: var(--marker); padding: 0 3px; color: inherit; }
+      .mini, .foot { display: none; }
+
+      /* Página das horas */
+      .right { flex: 1; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+      .cols { display: grid; grid-template-columns: var(--axes) minmax(0, 1fr); padding: 8px 14px 7px; font: 500 10px/1 "Geist Mono", monospace; color: var(--ink-2); }
+      .cols div { display: grid; grid-template-columns: var(--axis-cols); }
+      .sheet { position: relative; display: grid; grid-template-columns: var(--axes) minmax(0, 1fr); margin: 0 14px; min-height: 0; }
+      .axis { position: relative; display: grid; grid-template-columns: var(--axis-cols); }
+      .axis div { position: relative; }
+      .axis span { position: absolute; top: var(--at); left: 0; transform: translateY(-1px); font: 500 12px/1 "Geist Mono", monospace; }
+      .axis .you span { color: var(--ink-2); font-size: 11px; }
+      .lane { position: relative; }
+      .rule { position: absolute; left: calc(var(--axes) * -1); right: 0; top: var(--at); border-top: 1px solid var(--rule); }
+      .seg { position: absolute; left: 0; right: 0; top: calc(var(--top) + 2px); height: calc(var(--height) - 3px); display: flex; flex-direction: column; justify-content: flex-start; overflow: hidden; padding: 6px 10px 0; font-size: 13px; line-height: 1.2; }
+      .seg b { font-size: clamp(15px, 3vw, 21px); font-weight: 700; letter-spacing: -.01em; }
+      .seg.free { background: var(--marker); border-radius: 3px 7px 4px 8px / 7px 3px 8px 4px; transform: rotate(-.25deg); mix-blend-mode: multiply; }
+      .seg.busy { color: var(--red); background: repeating-linear-gradient(-45deg, #c6311f26 0 1.5px, transparent 1.5px 8px); }
+      .seg.busy b { font-size: 14px; font-weight: 600; }
+      .seg.past { opacity: .45; }
+      .seg.short { flex-direction: row; align-items: center; gap: 8px; padding-top: 0; }
+      .nowline { position: absolute; left: calc(var(--axes) * -1); right: 0; top: var(--at); border-top: 2px solid var(--red); }
+      .nowline span { position: absolute; left: 0; top: 0; transform: translateY(-50%); padding: 2px 4px; background: var(--red); color: #fff; font: 500 11px/1 "Geist Mono", monospace; }
+
+      .pnav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 6px 14px calc(8px + env(safe-area-inset-bottom)); border-top: 2px solid var(--ink); font-weight: 600; font-size: 14px; }
+      .pnav button { height: 40px; padding: 0 4px; }
+      .pnav button:disabled { opacity: .3; cursor: default; }
+      .pnav .next { text-align: right; }
+      .pnav .mid { display: flex; gap: 14px; color: var(--ink-2); font-weight: 500; }
+
+      /* Calendário impresso, como nos cantos de uma folhinha */
+      .month-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+      .month-head button { width: 28px; height: 28px; font-size: 18px; line-height: 1; }
+      .month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 2px; }
+      .month > span { padding: 3px 0; text-align: center; font-size: 10px; font-weight: 700; color: var(--ink-2); }
+      .month > span:first-child { color: var(--red); }
+      .month button { position: relative; aspect-ratio: 1.15; font-size: 13px; font-weight: 500; }
+      .month button.sunday { color: var(--red); }
+      .month button.past { opacity: .4; }
+      .month button:hover { background: var(--paper-2); }
+      .month button[aria-current] { background: var(--ink); color: var(--paper); font-weight: 700; }
+      .glyph { position: absolute; left: 15%; right: 15%; bottom: 2px; height: 2px; overflow: hidden; background: var(--rule); }
+      .glyph i { position: absolute; top: 0; bottom: 0; left: var(--from); width: var(--size); }
+      .g-free { background: #e0b800; }
+      .g-busy { background: #c6311f88; }
+
+      dialog { width: 100%; max-width: 440px; margin: auto auto 0; padding: 16px; background: var(--paper); color: var(--ink); border-top: 2px solid var(--ink); }
+      dialog::backdrop { background: #0008; }
+      dialog .close { display: block; width: 100%; height: 40px; margin-top: 8px; font-weight: 600; }
+
+      @media (min-width: 1000px) {
+        .book { flex-direction: row; width: min(1120px, calc(100vw - 64px)); height: min(740px, calc(100dvh - 92px)); box-shadow: 0 2px 0 #cfc4ae, 0 4px 0 #bdb29b, 0 6px 0 #a89d87, 0 30px 60px #0007; }
+        .book::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 44px; margin-left: -22px; background: linear-gradient(to right, transparent, #0000000f 45%, #00000024 50%, #0000000f 55%, transparent); pointer-events: none; }
+        .page { flex: 1 1 50%; }
+        .left { display: flex; flex-direction: column; align-items: stretch; padding: 24px 40px 22px 32px; border-bottom: 0; overflow: hidden; }
+        .ptop { justify-content: space-between; font-size: 14px; }
+        .num { margin-top: 2px; font-size: clamp(170px, 34dvh, 280px); line-height: .98; }
+        .wd { margin-top: 0; font-size: 36px; }
+        .place { margin-top: 8px; font-size: 16px; }
+        .now { font-size: 16px; }
+        .mini { display: block; margin-top: auto; padding-top: 10px; }
+        .mini .stops { display: none; }
+        .mini .month button { aspect-ratio: 1.75; }
+        .right { padding-left: 16px; }
+        .cols { padding: 18px 24px 9px 20px; font-size: 11px; }
+        .sheet { margin: 0 24px 0 20px; }
+        .seg { padding: 7px 14px 0; }
+        #open-month { display: none; }
+        .pnav { padding: 4px 24px 8px 20px; border-top: 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="desk">
+      <div class="book" id="book">
+        <section class="page left" id="left"></section>
+        <section class="page right" id="right"></section>
+      </div>
+    </div>
+    <dialog id="month-sheet">
+      <div id="sheet-body"></div>
+      <form method="dialog"><button class="close">Fechar</button></form>
+    </dialog>
+
+    <script>
+      mockBar("c");
+      const state = loadState();
+      const el = (id) => document.getElementById(id);
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let month = TODAY.slice(0, 7);
+      const nav = createDayNav(state, (day, direction) => {
+        month = day.slice(0, 7);
+        turnPage(direction);
+      });
+
+      /* Vira a página: a folha antiga gira na lombada, ou sobe, no celular. */
+      function turnPage(direction) {
+        const wide = matchMedia("(min-width: 1000px)").matches;
+        const ghost = el("right").cloneNode(true);
+        ghost.removeAttribute("id");
+        ghost.setAttribute("aria-hidden", "true");
+        render();
+        if (reduced) return;
+        const book = el("book");
+        const box = el("right").getBoundingClientRect();
+        const frame = book.getBoundingClientRect();
+        Object.assign(ghost.style, {
+          position: "absolute",
+          zIndex: 5,
+          left: `${box.left - frame.left}px`,
+          top: `${box.top - frame.top}px`,
+          width: `${box.width}px`,
+          height: `${box.height}px`,
+          transformOrigin: wide ? "left center" : "center top",
+          backfaceVisibility: "hidden",
+          boxShadow: "-8px 0 24px #0002",
+        });
+        book.append(ghost);
+        const gone = wide ? "rotateY(-96deg)" : `translateY(${direction > 0 ? -18 : 18}%)`;
+        const frames = direction > 0 || !wide ? [{ transform: "none", opacity: 1 }, { transform: gone, opacity: wide ? 1 : 0 }] : null;
+        if (frames) {
+          ghost.animate(frames, { duration: 380, easing: "cubic-bezier(.4,.1,.3,1)", fill: "forwards" });
+          // Por tempo, e não pelo fim da animação: em aba pausada ela não termina, e a folha cobriria o dia.
+          setTimeout(() => ghost.remove(), 400);
+        } else {
+          ghost.remove();
+          el("right").animate(
+            [{ transform: "rotateY(-96deg)", transformOrigin: "left center" }, { transform: "none", transformOrigin: "left center" }],
+            { duration: 380, easing: "cubic-bezier(.3,.6,.3,1)" },
+          );
+        }
+      }
+
+      function sheetHtml(info) {
+        const { from, to } = windowOf(state);
+        const span = to - from;
+        const shifted = viewerShift(info.tz, info.iso) !== 0;
+        const percent = (minute) => `${((minute - from) / span) * 100}%`;
+        const hours = [];
+        for (let minute = from; minute <= to; minute += 60) hours.push(minute);
+        const labels = hours.slice(0, -1);
+        const axis = (viewer) =>
+          labels.map((minute) => `<span style="--at:${percent(minute)}">${viewer ? viewerClock(minute, info.tz, info.iso) : toClock(minute)}</span>`).join("");
+        const rules = hours.map((minute) => `<div class="rule" style="--at:${percent(minute)}"></div>`).join("");
+        const segments = info.segments
+          .map((segment) => {
+            const size = segment.to - segment.from;
+            const past = info.now && segment.to <= info.now.minute;
+            const short = size < 90;
+            const style = `--top:${percent(segment.from)};--height:${(size / span) * 100}%`;
+            const you = shifted && segment.state === "free" ? `<span>${viewerRange(segment, info.tz, info.iso)} para você</span>` : "";
+            const name = segment.state === "free" ? you || "<span>Livre</span>" : "<span>ocupado</span>";
+            return `<div class="seg ${segment.state} ${past ? "past" : ""} ${short ? "short" : ""}" style="${style}"><b>${rangeText(segment)}</b>${name}</div>`;
+          })
+          .join("");
+        const line =
+          info.now && info.now.minute >= from && info.now.minute < to
+            ? `<div class="nowline" style="--at:${percent(info.now.minute)}"><span>${NOW}</span></div>`
+            : "";
+        const axes = shifted ? "98px" : "54px";
+        const columns = shifted ? "1fr 1fr" : "1fr";
+        const previous = addDays(info.iso, -1);
+        const following = addDays(info.iso, 1);
+        return `
+          <div class="cols" style="--axes:${axes};--axis-cols:${columns}"><div><span>${escapeHtml(info.stop?.city ?? "Local")}</span>${shifted ? "<span>Você</span>" : ""}</div></div>
+          <div class="sheet" style="--axes:${axes};--axis-cols:${columns}">
+            <div class="axis"><div>${axis(false)}</div>${shifted ? `<div class="you">${axis(true)}</div>` : ""}</div>
+            <div class="lane">${rules}${segments}${line}</div>
+          </div>
+          <footer class="pnav">
+            <button type="button" data-step="-1" ${nav.canStep(-1) ? "" : "disabled"} style="text-align:left">‹ ${capitalize(weekdayName(previous))} ${dayNumber(previous)}</button>
+            <span class="mid">
+              ${info.iso === TODAY ? "" : '<button type="button" data-today>Hoje</button>'}
+              <button type="button" id="open-month" data-open>Mês</button>
+            </span>
+            <button type="button" class="next" data-step="1" ${nav.canStep(1) ? "" : "disabled"}>${capitalize(weekdayName(following))} ${dayNumber(following)} ›</button>
+          </footer>`;
+      }
+
+      function monthHtml() {
+        const cells = monthDays(month)
+          .map((day) =>
+            day
+              ? `<button type="button" data-day="${day}" class="${day < TODAY ? "past" : ""} ${weekIndex(day) === 0 ? "sunday" : ""}" ${day === nav.day ? 'aria-current="date"' : ""} aria-label="${escapeHtml(describeDay(state, day))}">${dayNumber(day)}${glyph(state, day)}</button>`
+              : "<div></div>",
+          )
+          .join("");
+        return `
+          <div class="month-head"><span>${monthLong(`${month}-01`)}</span><div>
+            <button type="button" data-month="-1" aria-label="Mês anterior">‹</button>
+            <button type="button" data-month="1" aria-label="Próximo mês">›</button>
+          </div></div>
+          <div class="month">${WEEK_LETTERS.map((letter) => `<span>${letter}</span>`).join("")}${cells}</div>`;
+      }
+
+      function render() {
+        const info = dayInfo(state, nav.day);
+        const place = `${escapeHtml(info.place ?? "")}<span> · ${zoneDifference(info.tz, info.iso)}</span>`;
+        const status = info.now ? `${NOW} · <mark>${escapeHtml(info.now.text)}</mark>` : `<mark>${info.title}</mark>`;
+        el("left").innerHTML = `
+          <div class="num ${weekIndex(info.iso) === 0 ? "sunday" : ""}">${dayNumber(info.iso)}</div>
+          <div>
+            <p class="ptop"><span>${monthLong(info.iso)} ${yearOf(info.iso)}</span>${info.relative ? `<em>${info.relative}</em>` : ""}</p>
+            <p class="wd">${weekdayFull(info.iso)}</p>
+            <p class="place">${place}</p>
+            <p class="now">${status}</p>
+          </div>
+          <div class="mini">${monthHtml()}</div>`;
+        el("right").innerHTML = sheetHtml(info);
+        el("sheet-body").innerHTML = monthHtml();
+      }
+
+      document.addEventListener("click", (event) => {
+        const target = event.target.closest("[data-day], [data-month], [data-step], [data-today], [data-open]");
+        if (!target) return;
+        if (target.dataset.month) {
+          month = shiftMonth(month, Number(target.dataset.month));
+          render();
+        } else if (target.dataset.step) nav.step(Number(target.dataset.step));
+        else if ("today" in target.dataset) nav.today();
+        else if ("open" in target.dataset) el("month-sheet").showModal();
+        else {
+          el("month-sheet").close();
+          nav.go(target.dataset.day);
+        }
+      });
+      followChanges(state, render);
+      render();
+    </script>
+  </body>
+</html>
