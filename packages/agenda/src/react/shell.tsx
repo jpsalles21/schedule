@@ -2,13 +2,30 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { closest, commonPrefix } from "../complete";
+import { plain } from "../language";
 import { PROMPT } from "./board";
 
 export type Output = ReactNode[] | void;
 export type Commands = Record<string, (args: string[]) => Output>;
 
+/** What the shell itself says, in the page's language. */
+export type ShellText = {
+  notFound: (name: string) => string;
+  didYouMean: string;
+  noPrevious: string;
+};
+
+const ENGLISH: ShellText = {
+  notFound: (name) => `zsh: command not found: ${name}`,
+  didYouMean: "did you mean",
+  noPrevious: "zsh: no previous command",
+};
+
 export type ShellSetup = {
   commands: Commands;
+  /** The names offered for completion and typos. All the commands when left out. */
+  names?: string[];
+  text?: ShellText;
   /** Runs what is not a command. Answers with lines, or `null` when it means nothing. */
   fallback: (words: string[]) => Output | null;
   hint?: string;
@@ -86,28 +103,28 @@ export function useShell(
   const run = (raw: string) => {
     let line = raw.trim();
     if (!line) return;
+    const { commands, fallback, names, text = ENGLISH } = latest.current();
     if (line === "!!") {
       const last = past.current.at(-1);
-      if (!last)
-        return show(line, [<span className="bad">zsh: no previous command</span>]);
+      if (!last) return show(line, [<span className="bad">{text.noPrevious}</span>]);
       line = last;
     }
     remember(line);
-    const { commands, fallback } = latest.current();
-    const words = line.toLowerCase().split(/\s+/);
+    // Case and accents don't matter: "Amanhã" runs "amanha".
+    const words = plain(line).split(/\s+/);
     if (words[0] === "agenda") words.shift();
     const name = words[0] ?? "help";
     const command = Object.hasOwn(commands, name) ? commands[name] : null;
     if (command) return show(line, command(words.slice(1)));
     const answer = fallback(words);
     if (answer !== null) return show(line, answer);
-    const meant = closest(name, Object.keys(commands));
+    const meant = closest(name, names ?? Object.keys(commands));
     show(line, [
-      <span className="bad">zsh: command not found: {name}</span>,
+      <span className="bad">{text.notFound(name)}</span>,
       ...(meant
         ? [
             <span className="dim">
-              did you mean{" "}
+              {text.didYouMean}{" "}
               <button
                 type="button"
                 className="cmdlink"
@@ -124,14 +141,14 @@ export function useShell(
 
   /* Completion: the words that fit where the cursor is, and the rest of the line. */
   const atEnd = caret === value.length;
-  const tokens = value.toLowerCase().split(" ");
+  const tokens = plain(value).split(" ");
   const current = tokens.at(-1) ?? "";
   const before = tokens.slice(0, -1).filter(Boolean);
   const typed = before[0] === "agenda" ? before.slice(1) : before;
   const options = latest.current();
   const pool = typed.length
     ? (options.complete?.(typed) ?? [])
-    : Object.keys(options.commands);
+    : (options.names ?? Object.keys(options.commands));
   const candidates = atEnd
     ? [...new Set(pool)].filter((word) => word.startsWith(current) && word !== current)
     : [];

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type RefObject } from "react";
+import { useLanguage } from "./language";
 
 /** Whether a scroller has more below what is on screen. */
 export function useMoreBelow(scroller: RefObject<HTMLElement | null>, ready = true) {
@@ -36,6 +37,7 @@ export function ScrollHint({
   scroller: RefObject<HTMLElement | null>;
   more: boolean;
 }) {
+  const language = useLanguage();
   if (!more) return null;
   return (
     <div className="scrollhint" aria-hidden="true">
@@ -47,7 +49,7 @@ export function ScrollHint({
           element?.scrollBy({ top: element.clientHeight * 0.8, behavior: "smooth" });
         }}
       >
-        ↓ scroll
+        {language === "pt" ? "↓ rolar" : "↓ scroll"}
       </button>
     </div>
   );

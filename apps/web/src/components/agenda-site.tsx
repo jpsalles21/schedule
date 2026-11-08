@@ -5,17 +5,19 @@ import {
   clockAt,
   dayOf,
   dayTitle,
+  isLanguage,
   monthOf,
   shiftMonth,
   statusAt,
   type Block,
+  type Language,
 } from "@schedule/agenda";
 import {
   Clock,
   Command,
   DayBoard,
+  LanguageContext,
   MonthGrid,
-  READ_HELP,
   ScrollHint,
   ShellOutput,
   ShellPrompt,
@@ -30,6 +32,64 @@ import {
 import "@schedule/agenda/styles.css";
 
 type Agenda = { blocks: Block[]; updatedAt: number | null };
+
+const LANGUAGE_KEY = "agenda-language";
+
+/** Everything the page says outside the commands. */
+const TEXT = {
+  en: {
+    unreachable: "agenda: can't reach the server right now",
+    lastUpdate: (day: string, time: string) => `Last update: ${day} at ${time}`,
+    noUpdates: "No updates yet",
+    now: "agenda now",
+    prev: "← prev",
+    today: "today",
+    next: "next →",
+    month: "month",
+    zone: "times shown in your time zone",
+    try: "try",
+    tries: ["now", "when", "week", "tomorrow", "help"],
+    language: "Language",
+  },
+  pt: {
+    unreachable: "agenda: sem conexão com o servidor agora",
+    lastUpdate: (day: string, time: string) => `Última atualização: ${day} às ${time}`,
+    noUpdates: "Nenhuma atualização ainda",
+    now: "agenda agora",
+    prev: "← anterior",
+    today: "hoje",
+    next: "próximo →",
+    month: "mês",
+    zone: "horários no seu fuso",
+    try: "experimente",
+    tries: ["agora", "quando", "semana", "amanha", "ajuda"],
+    language: "Idioma",
+  },
+};
+
+/**
+ * English unless the viewer picks Portuguese. The choice stays in this browser and
+ * is never guessed from the device or its region.
+ */
+function useLanguageChoice() {
+  const [language, setLanguage] = React.useState<Language>("en");
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem(LANGUAGE_KEY);
+      if (isLanguage(saved)) setLanguage(saved);
+    } catch {}
+  }, []);
+  React.useEffect(() => {
+    document.documentElement.lang = language === "pt" ? "pt-BR" : "en";
+  }, [language]);
+  const choose = (next: Language) => {
+    setLanguage(next);
+    try {
+      localStorage.setItem(LANGUAGE_KEY, next);
+    } catch {}
+  };
+  return [language, choose] as const;
+}
 
 /** How often an open page asks for the agenda again. */
 const REFRESH_MS = 30_000;
@@ -84,8 +144,6 @@ function useTerminalSize() {
   return { screen, size };
 }
 
-const TRY = ["now", "when", "week", "tomorrow", "help"];
-
 export function AgendaSite({ initial }: { initial: Agenda | null }) {
   const agenda = useAgenda(initial);
   const now = useNow();
@@ -93,6 +151,8 @@ export function AgendaSite({ initial }: { initial: Agenda | null }) {
   const nav = useDayNav(today);
   const [calendar, setCalendar] = React.useState({ open: false, month: "" });
   const { screen, size } = useTerminalSize();
+  const [language, setLanguage] = useLanguageChoice();
+  const text = TEXT[language];
   const more = useMoreBelow(screen);
   const blocks = agenda?.blocks ?? [];
   const day = nav.day ?? today ?? "";
@@ -110,100 +170,129 @@ export function AgendaSite({ initial }: { initial: Agenda | null }) {
             today,
             go: nav.go,
             toggleMonth,
-            help: READ_HELP,
             shell: () => shell,
+            language,
+            onLanguage: setLanguage,
           }),
     { storageKey: "agenda-history" },
   );
 
   return (
-    <div className="desk">
-      {now === null ? null : <Clock now={now} />}
-      <section className="window" aria-label="Agenda">
-        <TitleBar>
-          salles — agenda ◂ -zsh — <span>{size}</span>
-        </TitleBar>
-        <main className="screen" ref={screen}>
-          {now === null || !today || !nav.day ? null : (
-            <>
-              <div className="view" aria-live="polite">
-                <p className="dim">
-                  {!agenda
-                    ? "agenda: can't reach the server right now"
-                    : agenda.updatedAt
-                      ? `Last update: ${dayTitle(dayOf(agenda.updatedAt))} at ${clockAt(agenda.updatedAt)}`
-                      : "No updates yet"}
-                </p>
-                <Command>agenda now</Command>
-                <p>
-                  <StatusLine status={statusAt(blocks, now)} />
-                </p>
-                <div className="gap" />
-                <div className="dayhead">
-                  <Command>agenda {dayTitle(day)}</Command>
-                  <span className="keys">
-                    <button type="button" className="key" onClick={() => nav.step(-1)}>
-                      &larr; prev
-                    </button>
-                    <button type="button" className="key" onClick={() => nav.go(today)}>
-                      today
-                    </button>
-                    <button type="button" className="key" onClick={() => nav.step(1)}>
-                      next &rarr;
-                    </button>
-                    <button
-                      type="button"
-                      className="key"
-                      aria-expanded={calendar.open}
-                      onClick={toggleMonth}
-                    >
-                      month
-                    </button>
-                  </span>
-                </div>
-                {calendar.open ? (
-                  <MonthGrid
-                    month={calendar.month}
-                    selected={day}
-                    today={today}
-                    blocks={blocks}
-                    onPick={(picked) => {
-                      setCalendar((current) => ({ ...current, open: false }));
-                      nav.go(picked);
-                    }}
-                    onMonth={(delta) =>
-                      setCalendar((current) => ({
-                        ...current,
-                        month: shiftMonth(current.month, delta),
-                      }))
-                    }
-                  />
-                ) : null}
-                <DayBoard blocks={blocks} day={day} now={now} />
-                <div className="dayfoot">
-                  <span className="dim">times shown in your time zone</span>
-                  <span className="try">
-                    <span className="dim">try</span>
-                    {TRY.map((name) => (
+    <LanguageContext.Provider value={language}>
+      <div className="desk">
+        {now === null ? null : <Clock now={now} />}
+        <section className="window" aria-label="Agenda">
+          <TitleBar
+            aside={
+              <span className="langs" role="group" aria-label={text.language}>
+                {(["en", "pt"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={language === option}
+                    onClick={() => setLanguage(option)}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </span>
+            }
+          >
+            salles — agenda ◂ -zsh — <span>{size}</span>
+          </TitleBar>
+          <main className="screen" ref={screen}>
+            {now === null || !today || !nav.day ? null : (
+              <>
+                <div className="view" aria-live="polite">
+                  <p className="dim">
+                    {!agenda
+                      ? text.unreachable
+                      : agenda.updatedAt
+                        ? text.lastUpdate(
+                            dayTitle(dayOf(agenda.updatedAt), language),
+                            clockAt(agenda.updatedAt),
+                          )
+                        : text.noUpdates}
+                  </p>
+                  <Command>{text.now}</Command>
+                  <p>
+                    <StatusLine status={statusAt(blocks, now, language)} />
+                  </p>
+                  <div className="gap" />
+                  <div className="dayhead">
+                    <Command>agenda {dayTitle(day, language)}</Command>
+                    <span className="keys">
                       <button
-                        key={name}
                         type="button"
-                        className="cmdlink"
-                        onClick={() => shell.run(name)}
+                        className="key"
+                        onClick={() => nav.step(-1)}
                       >
-                        {name}
+                        {text.prev}
                       </button>
-                    ))}
-                  </span>
+                      <button
+                        type="button"
+                        className="key"
+                        onClick={() => nav.go(today)}
+                      >
+                        {text.today}
+                      </button>
+                      <button type="button" className="key" onClick={() => nav.step(1)}>
+                        {text.next}
+                      </button>
+                      <button
+                        type="button"
+                        className="key"
+                        aria-expanded={calendar.open}
+                        onClick={toggleMonth}
+                      >
+                        {text.month}
+                      </button>
+                    </span>
+                  </div>
+                  {calendar.open ? (
+                    <MonthGrid
+                      month={calendar.month}
+                      selected={day}
+                      today={today}
+                      blocks={blocks}
+                      onPick={(picked) => {
+                        setCalendar((current) => ({ ...current, open: false }));
+                        nav.go(picked);
+                      }}
+                      onMonth={(delta) =>
+                        setCalendar((current) => ({
+                          ...current,
+                          month: shiftMonth(current.month, delta),
+                        }))
+                      }
+                    />
+                  ) : null}
+                  <DayBoard blocks={blocks} day={day} now={now} />
+                  <div className="dayfoot">
+                    <span className="dim">{text.zone}</span>
+                    <span className="try">
+                      <span className="dim">{text.try}</span>
+                      {text.tries.map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          className="cmdlink"
+                          onClick={() => shell.run(name)}
+                        >
+                          {name}
+                        </button>
+                      ))}
+                    </span>
+                  </div>
                 </div>
-              </div>
-              <ShellOutput shell={shell} />
-              <ShellPrompt shell={shell} />
-              <ScrollHint scroller={screen} more={more} />
-            </>
-          )}
-        </main>
-      </section>
-    </div>
+                <ShellOutput shell={shell} />
+                <ShellPrompt shell={shell} />
+                <ScrollHint scroller={screen} more={more} />
+              </>
+            )}
+          </main>
+        </section>
+      </div>
+    </LanguageContext.Provider>
   );
 }

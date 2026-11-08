@@ -232,3 +232,23 @@ test("a patch turns one list into the other, and back", () => {
   expect(sameSchedule(applyPatch(next, diff(next, SAMPLE)), SAMPLE)).toBe(true);
   expect(diff(SAMPLE, SAMPLE)).toEqual({ puts: [], removes: [] });
 });
+
+test("the site can speak Portuguese", () => {
+  expect(dayTitle(DAY, "pt")).toBe("sex 20 nov");
+  expect(statusAt(SAMPLE, at("10:40"), "pt")).toMatchObject({
+    tag: "OCUPADO",
+    until: "até 12:00",
+  });
+  expect(statusAt(SAMPLE, at("17:00"), "pt")).toMatchObject({
+    tag: "NO AEROPORTO",
+    note: "pode atrasar",
+  });
+  expect(statusAt([], at("13:00"), "pt").until).toBe("sem nada marcado");
+  expect(nextFreeText(SAMPLE, at("10:40"), "pt")).toBe(
+    "próximo horário livre: hoje às 12:00, por 2h",
+  );
+  expect(nextFreeText(SAMPLE, at("17:00"), "pt")).toBe(
+    "próximo horário livre: sáb 21 nov às 00:00",
+  );
+  expect(nextFreeText(SAMPLE, at("13:00"), "pt")).toBe("livre agora, até 14:00");
+});

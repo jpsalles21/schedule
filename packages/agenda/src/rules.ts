@@ -17,6 +17,7 @@ import {
   weekdayShort,
   type Day,
 } from "./calendar";
+import type { Language } from "./language";
 
 export const BLOCK_TYPES = {
   flight: { label: "flight", doing: "IN FLIGHT" },
@@ -51,8 +52,68 @@ const newId = () => crypto.randomUUID();
 const byStart = (left: Block, right: Block) => left.start - right.start;
 const sorted = (blocks: Block[]) => [...blocks].sort(byStart);
 
-export const blockName = (block: Pick<Block, "type">) =>
-  block.type ? BLOCK_TYPES[block.type].label : "busy";
+const NAMES = {
+  en: {
+    free: "free",
+    busy: "busy",
+    flight: "flight",
+    airport: "airport",
+    transit: "transit",
+  },
+  pt: {
+    free: "livre",
+    busy: "ocupado",
+    flight: "voo",
+    airport: "aeroporto",
+    transit: "deslocamento",
+  },
+};
+
+const DOING = {
+  en: {
+    free: "FREE",
+    busy: "BUSY",
+    flight: "IN FLIGHT",
+    airport: "AT THE AIRPORT",
+    transit: "IN TRANSIT",
+  },
+  pt: {
+    free: "LIVRE",
+    busy: "OCUPADO",
+    flight: "EM VOO",
+    airport: "NO AEROPORTO",
+    transit: "EM DESLOCAMENTO",
+  },
+};
+
+const WORDS = {
+  en: {
+    until: "until",
+    nothing: "with nothing scheduled",
+    late: "may run late",
+    freeNow: "free now",
+    nextFree: "next free",
+    today: "today",
+    at: "at",
+    for: "for",
+  },
+  pt: {
+    until: "até",
+    nothing: "sem nada marcado",
+    late: "pode atrasar",
+    freeNow: "livre agora",
+    nextFree: "próximo horário livre",
+    today: "hoje",
+    at: "às",
+    for: "por",
+  },
+};
+
+export const blockName = (block: Pick<Block, "type">, language: Language = "en") =>
+  NAMES[language][block.type ?? "busy"];
+
+/** What a free slot is called on screen. */
+export const freeName = (language: Language = "en") => NAMES[language].free;
 
 export const laneOf = (block: Pick<Block, "type">) => block.type ?? "busy";
 
@@ -118,9 +179,11 @@ export const blockAt = (blocks: Block[], time: number) =>
   blocks.find((block) => block.start <= time && time < block.end) ?? null;
 
 /** A moment as the shortest text that is clear from now: 12:00, or Sat 04:30. */
-function whenText(time: number, now: number): string {
+function whenText(time: number, now: number, language: Language): string {
   const day = dayOf(time);
-  return day === dayOf(now) ? clockAt(time) : `${weekdayShort(day)} ${clockAt(time)}`;
+  return day === dayOf(now)
+    ? clockAt(time)
+    : `${weekdayShort(day, language)} ${clockAt(time)}`;
 }
 
 export type Status = {
@@ -131,24 +194,30 @@ export type Status = {
   note: string;
 };
 
-export function statusAt(blocks: Block[], now: number): Status {
+export function statusAt(
+  blocks: Block[],
+  now: number,
+  language: Language = "en",
+): Status {
+  const words = WORDS[language];
   const current = blockAt(blocks, now);
   if (current) {
-    const type = current.type;
     return {
       free: false,
       block: current,
-      tag: type ? BLOCK_TYPES[type].doing : "BUSY",
-      until: `until ${whenText(current.end, now)}`,
-      note: type ? "may run late" : "",
+      tag: DOING[language][current.type ?? "busy"],
+      until: `${words.until} ${whenText(current.end, now, language)}`,
+      note: current.type ? words.late : "",
     };
   }
   const next = sorted(blocks).find((block) => block.start > now);
   return {
     free: true,
     block: null,
-    tag: "FREE",
-    until: next ? `until ${whenText(next.start, now)}` : "with nothing scheduled",
+    tag: DOING[language].free,
+    until: next
+      ? `${words.until} ${whenText(next.start, now, language)}`
+      : words.nothing,
     note: "",
   };
 }
@@ -165,17 +234,25 @@ export function nextFree(blocks: Block[], now: number) {
 }
 
 /** The answer to `when`. */
-export function nextFreeText(blocks: Block[], now: number): string {
+export function nextFreeText(
+  blocks: Block[],
+  now: number,
+  language: Language = "en",
+): string {
+  const words = WORDS[language];
   const slot = nextFree(blocks, now);
   if (slot.start === now)
     return slot.end
-      ? `free now, until ${whenText(slot.end, now)}`
-      : "free now, with nothing scheduled";
-  const day = dayOf(slot.start) === dayOf(now) ? "today" : dayTitle(dayOf(slot.start));
+      ? `${words.freeNow}, ${words.until} ${whenText(slot.end, now, language)}`
+      : `${words.freeNow}, ${words.nothing}`;
+  const day =
+    dayOf(slot.start) === dayOf(now)
+      ? words.today
+      : dayTitle(dayOf(slot.start), language);
   const size = slot.end
-    ? `, for ${durationOf(Math.round((slot.end - slot.start) / MINUTE))}`
+    ? `, ${words.for} ${durationOf(Math.round((slot.end - slot.start) / MINUTE))}`
     : "";
-  return `next free: ${day} at ${clockAt(slot.start)}${size}`;
+  return `${words.nextFree}: ${day} ${words.at} ${clockAt(slot.start)}${size}`;
 }
 
 /* Changing the agenda. Each function returns the next list and changes nothing. */

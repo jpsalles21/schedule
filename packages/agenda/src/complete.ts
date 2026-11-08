@@ -26,6 +26,32 @@ export const DAY_WORDS = [
   "december",
 ];
 
+/** The same, in Portuguese and without accents, as the prompt reads them. */
+export const DAY_WORDS_PT = [
+  "hoje",
+  "amanha",
+  "ontem",
+  "segunda",
+  "terca",
+  "quarta",
+  "quinta",
+  "sexta",
+  "sabado",
+  "domingo",
+  "janeiro",
+  "fevereiro",
+  "marco",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
+
 /** The start that all the words share. */
 export function commonPrefix(words: string[]): string {
   const [first = "", ...rest] = words;

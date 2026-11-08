@@ -12,8 +12,10 @@ import {
   monthTitle,
   type Day,
 } from "../calendar";
+import { useLanguage } from "./language";
 import {
   blockName,
+  freeName,
   isPast,
   laneOf,
   rangeText,
@@ -26,13 +28,32 @@ import {
 
 export const PROMPT = "salles@macbook ~ %";
 
+const MONTH_TEXT = {
+  en: {
+    previous: "Previous month",
+    next: "Next month",
+    days: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+  },
+  pt: {
+    previous: "Mês anterior",
+    next: "Próximo mês",
+    days: ["Se", "Te", "Qu", "Qu", "Se", "Sá", "Do"],
+  },
+};
+
 const percent = (minute: number) => `${(minute / DAY_END) * 100}%`;
 
 /** Where a slot sits on the day. */
 export const slotStyle = (slot: Slot) =>
   ({ "--s": percent(slot.from), "--w": percent(slot.to - slot.from) }) as CSSProperties;
 
-export function TitleBar({ children }: { children: ReactNode }) {
+export function TitleBar({
+  children,
+  aside,
+}: {
+  children: ReactNode;
+  aside?: ReactNode;
+}) {
   return (
     <header className="bar-title">
       <span className="lights" aria-hidden="true">
@@ -41,6 +62,7 @@ export function TitleBar({ children }: { children: ReactNode }) {
         <i />
       </span>
       <span>{children}</span>
+      {aside}
     </header>
   );
 }
@@ -83,12 +105,15 @@ export function NowLine({ day, now }: { day: Day; now: number }) {
 
 /** A free slot, on the site and in the admin. */
 export function FreeBar({ slot, day, now }: { slot: Slot; day: Day; now: number }) {
+  const language = useLanguage();
   return (
     <div
       className={`vbar free ${isPast(slot, day, now) ? "past" : ""}`}
       style={slotStyle(slot)}
     >
-      <span>{rangeText(slot)} free</span>
+      <span>
+        {rangeText(slot)} {freeName(language)}
+      </span>
     </div>
   );
 }
@@ -103,6 +128,7 @@ export function DayBoard({
   day: Day;
   now: number;
 }) {
+  const language = useLanguage();
   return (
     <div className="vboard">
       <Hours />
@@ -117,7 +143,7 @@ export function DayBoard({
               style={slotStyle(item)}
             >
               <span>
-                {rangeText(item)} {blockName(item.block)}
+                {rangeText(item)} {blockName(item.block, language)}
               </span>
             </div>
           ),
@@ -144,20 +170,29 @@ export function MonthGrid({
   onPick: (day: Day) => void;
   onMonth: (delta: number) => void;
 }) {
+  const language = useLanguage();
   return (
     <div className="cal">
       <p className="cal-title">
-        <button type="button" aria-label="Previous month" onClick={() => onMonth(-1)}>
+        <button
+          type="button"
+          aria-label={MONTH_TEXT[language].previous}
+          onClick={() => onMonth(-1)}
+        >
           &lt;
         </button>
-        <span>{monthTitle(`${month}-01`)}</span>
-        <button type="button" aria-label="Next month" onClick={() => onMonth(1)}>
+        <span>{monthTitle(`${month}-01`, language)}</span>
+        <button
+          type="button"
+          aria-label={MONTH_TEXT[language].next}
+          onClick={() => onMonth(1)}
+        >
           &gt;
         </button>
       </p>
       <div className="cal-grid">
-        {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((name) => (
-          <i key={name}>{name}</i>
+        {MONTH_TEXT[language].days.map((name, index) => (
+          <i key={index}>{name}</i>
         ))}
         {monthCells(month).map((day, index) =>
           day ? (

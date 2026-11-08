@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { clockAt, dayOf, floorToMinute, monthDay, weekdayName } from "../calendar";
+import { useLanguage } from "./language";
 
 /**
  * The time on this device, to the minute. Null until the page runs in a browser:
@@ -21,7 +22,8 @@ export function useNow(): number | null {
 /** The capsule of glass above the terminal. */
 export function Clock({ now }: { now: number }) {
   const day = dayOf(now);
-  const date = `${weekdayName(day)}, ${monthDay(day)}`;
+  const language = useLanguage();
+  const date = `${weekdayName(day, language)}, ${monthDay(day, language)}`;
   return (
     <div className="clock" role="img" aria-label={`${date}, ${clockAt(now)}`}>
       <span className="clock-day">{date}</span>

@@ -66,6 +66,12 @@ Only busy time is stored, in the `blocks` table: a start, an end and an optional
 - **The admin answers first and saves after.** A change shows at once and is saved in the background. If the server refuses it, the screen goes back to what the server has and the history says so.
 - **Open pages stay current.** The site asks for the agenda every 30 seconds and when its tab comes back into view, through `/api/agenda`, because the API has no public address.
 
+## Apps and languages
+
+Both the site and the admin install as apps (PWA): each has a manifest, its own icon (`scripts/make-icons.py`) and a service worker in `public/sw.js`. Build files come from the cache. Pages come from the network, and the last copy is kept, so the site still opens offline with the agenda it last saw. The admin never caches the API.
+
+The site speaks English, or Portuguese when the viewer picks it in the title bar or with `lang pt`. The choice stays in the browser (`localStorage`) and is never taken from the device or its region. In Portuguese the commands have Portuguese names too (`agora`, `semana`, `amanhã`). The admin stays in English.
+
 ## The command line
 
 Both terminals have a working prompt. It suggests the rest of a line as you type, filled in from what is on screen (`flight` offers the next free hour), and Tab or → takes it. Tab also completes words, ↑ and ↓ walk the history, which each browser keeps, `!!` runs the last command, Ctrl+C drops the line and a typo gets a "did you mean". `help` lists everything.

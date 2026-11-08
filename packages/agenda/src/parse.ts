@@ -8,6 +8,7 @@ import {
   weekIndex,
   type Day,
 } from "./calendar";
+import { plain } from "./language";
 
 const WEEKDAYS = [
   "sunday",
@@ -33,8 +34,39 @@ const MONTHS = [
   "december",
 ];
 
-const nameIndex = (names: string[], word: string) =>
+/** Portuguese works too, accents or not: "sex", "sábado", "dezembro". */
+const PT_WEEKDAYS = [
+  "domingo",
+  "segunda",
+  "terca",
+  "quarta",
+  "quinta",
+  "sexta",
+  "sabado",
+];
+const PT_MONTHS = [
+  "janeiro",
+  "fevereiro",
+  "marco",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
+
+const find = (names: string[], word: string) =>
   word.length >= 3 ? names.findIndex((name) => name.startsWith(word)) : -1;
+
+const nameIndex = (names: string[], word: string) => {
+  const english = find(names, word);
+  if (english >= 0) return english;
+  return find(names === WEEKDAYS ? PT_WEEKDAYS : PT_MONTHS, word);
+};
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -58,7 +90,10 @@ function dateFrom(month: number, date: number, today: Day, given?: number): Day 
 
 /** Reads a day: today, tomorrow, fri, 27/11, 27.11, 27/11/2026, nov 27, 27 nov, +2. */
 export function parseDay(text: string, today: Day, base: Day = today): Day | null {
-  const words = text.toLowerCase().replaceAll(",", " ").split(/\s+/).filter(Boolean);
+  const words = plain(text)
+    .replaceAll(",", " ")
+    .split(/\s+/)
+    .filter((word) => word && word !== "de");
   if (words.length > 1 && nameIndex(WEEKDAYS, words[0] ?? "") >= 0) words.shift();
   if (words.length === 2) {
     const [first = "", second = ""] = words;
@@ -71,9 +106,9 @@ export function parseDay(text: string, today: Day, base: Day = today): Day | nul
   }
   if (words.length !== 1) return null;
   const word = words[0] ?? "";
-  if (word === "today") return today;
-  if (word === "tomorrow") return addDays(today, 1);
-  if (word === "yesterday") return addDays(today, -1);
+  if (word === "today" || word === "hoje") return today;
+  if (word === "tomorrow" || word === "amanha") return addDays(today, 1);
+  if (word === "yesterday" || word === "ontem") return addDays(today, -1);
   if (/^[+-]\d+$/.test(word)) return addDays(base, Number(word));
   if (/^\d{4}-\d{2}-\d{2}$/.test(word)) return isRealDate(word) ? word : null;
   // Day first, as in 27/11. Month first only when that can't be a date, as in 11/27.
@@ -89,7 +124,7 @@ export function parseDay(text: string, today: Day, base: Day = today): Day | nul
 
 /** Reads a time, in minutes: 11, 11:30, 1130, 14h, 14h30, 9am, 5:30pm, now. */
 export function parseClock(text: string, now: number): number | null {
-  if (text === "now") return minuteOf(now);
+  if (text === "now" || text === "agora") return minuteOf(now);
   const match = /^(\d{1,2})(?:h(\d{2})?|:?(\d{2}))?(am|pm)?$/.exec(text);
   if (!match) return null;
   let hours = Number(match[1]);

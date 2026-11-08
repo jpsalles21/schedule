@@ -4,6 +4,8 @@
  * people. Everything here reads the device's zone through `Date`.
  */
 
+import { LOCALES, PT_MONTHS, PT_WEEKDAYS, type Language } from "./language";
+
 /** A calendar day on this device, as YYYY-MM-DD. */
 export type Day = string;
 
@@ -55,19 +57,38 @@ export function inCalendar(day: Day, today: Day): boolean {
 /* Text. Days are formatted at noon, away from any midnight that a zone skips. */
 
 const noon = (day: Day) => atMinute(day, 720);
-const format = (time: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("en-US", options).format(time);
+const format = (
+  time: number,
+  options: Intl.DateTimeFormatOptions,
+  language: Language = "en",
+) => new Intl.DateTimeFormat(LOCALES[language], options).format(time);
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export const weekdayName = (day: Day) => format(noon(day), { weekday: "long" });
-export const weekdayShort = (day: Day) => format(noon(day), { weekday: "short" });
-export const monthDay = (day: Day) =>
-  format(noon(day), { month: "long", day: "numeric" });
-export const monthTitle = (day: Day) =>
-  format(noon(day), { month: "long", year: "numeric" });
+/** Friday · Sexta-feira */
+export const weekdayName = (day: Day, language: Language = "en") =>
+  capital(format(noon(day), { weekday: "long" }, language));
 
-/** Fri Nov 20 */
-export const dayTitle = (day: Day) =>
-  `${weekdayShort(day)} ${format(noon(day), { month: "short" })} ${split(day)[2]}`;
+/** Fri · sex */
+export const weekdayShort = (day: Day, language: Language = "en") =>
+  language === "pt"
+    ? (PT_WEEKDAYS[weekIndex(day)] ?? "")
+    : format(noon(day), { weekday: "short" });
+
+/** November 20 · 20 de novembro */
+export const monthDay = (day: Day, language: Language = "en") =>
+  format(noon(day), { month: "long", day: "numeric" }, language);
+
+/** November 2026 · novembro de 2026 */
+export const monthTitle = (day: Day, language: Language = "en") =>
+  format(noon(day), { month: "long", year: "numeric" }, language);
+
+/** Fri Nov 20 · sex 20 nov */
+export function dayTitle(day: Day, language: Language = "en"): string {
+  const [, month, date] = split(day);
+  if (language === "pt")
+    return `${weekdayShort(day, "pt")} ${date} ${PT_MONTHS[month - 1]}`;
+  return `${weekdayShort(day)} ${format(noon(day), { month: "short" })} ${date}`;
+}
 
 /** Fri 20 */
 export const dayLabel = (day: Day) => `${weekdayShort(day)} ${split(day)[2]}`;
